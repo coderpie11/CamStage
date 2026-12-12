@@ -17,6 +17,10 @@ interface DualSurfaceStageRenderer {
     fun detachEncoderSurface()
     fun setAspectRatio(preset: AspectRatioPreset)
     fun setActiveTransition(transitionType: TransitionType)
-    fun setCameraBorder(config: CameraBorderConfig)
+    fun showSlide(item: com.camstage.core.model.SlideItem, file: java.io.File, direction: Int)
+    fun setEncoderSurface(surface: Surface?, width: Int, height: Int) {
+        if (surface == null) detachEncoderSurface() else attachEncoderSurface(surface,width,height)
+    }
+    fun setOverlayLayers(annotation: StageLayer?, camera: StageLayer?)
     fun release()
 }

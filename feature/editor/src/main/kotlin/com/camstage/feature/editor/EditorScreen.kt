@@ -540,6 +540,9 @@ private fun SlideSequenceCard(
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
+    val latestDragStart by androidx.compose.runtime.rememberUpdatedState(onDragStart)
+    val latestDragDelta by androidx.compose.runtime.rememberUpdatedState(onDragDelta)
+    val latestDragEnd by androidx.compose.runtime.rememberUpdatedState(onDragEnd)
 
     Card(
         modifier = Modifier
@@ -573,12 +576,12 @@ private fun SlideSequenceCard(
                     .size(36.dp)
                     .pointerInput(slide.id) {
                         detectVerticalDragGestures(
-                            onDragStart = { onDragStart() },
-                            onDragEnd = { onDragEnd() },
-                            onDragCancel = { onDragEnd() },
+                            onDragStart = { latestDragStart() },
+                            onDragEnd = { latestDragEnd() },
+                            onDragCancel = { latestDragEnd() },
                             onVerticalDrag = { change, dragAmount ->
                                 change.consume()
-                                onDragDelta(dragAmount)
+                                latestDragDelta(dragAmount)
                             },
                         )
                     },

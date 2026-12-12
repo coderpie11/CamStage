@@ -6,6 +6,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -321,6 +326,31 @@ fun SlideFillEditorScreen(
             repository.resolveProjectFile(projectId, slide.relativeMediaPath)
         }
 
+        var expanded by remember(slide.id) { mutableStateOf(false) }
+        if (expanded) {
+            Dialog(onDismissRequest = { expanded = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    SlideFillPreviewStage(
+                        aspectRatioPreset = currentProject.aspectRatio, slide = slide,
+                        mediaFile = mediaFile, imageLoader = offlineImageLoader,
+                        selectedMode = selectedMode, solidColorArgb = solidColorArgb,
+                        zoomScale = zoomScale, panX = panX, panY = panY,
+                        fullScreen = true,
+                        onTransformChange = { scale, x, y ->
+                            selectedMode = FillMode.ZOOM_PAN_FILL
+                            zoomScale = scale; panX = x; panY = y
+                        },
+                    )
+                    Row(Modifier.align(Alignment.TopEnd).padding(16.dp).background(MaterialTheme.colorScheme.surface),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { zoomScale = 1f; panX = 0f; panY = 0f }) { Text("Reset") }
+                        Button(onClick = { expanded = false }) { Text("Done") }
+                    }
+                }
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -330,7 +360,9 @@ fun SlideFillEditorScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // Accurate Live Preview Canvas locked to project aspect ratio
+            Box {
             SlideFillPreviewStage(
+                onExpand = { expanded = true },
                 aspectRatioPreset = currentProject.aspectRatio,
                 slide = slide,
                 mediaFile = mediaFile,
@@ -346,6 +378,11 @@ fun SlideFillEditorScreen(
                     panY = newPanY
                 },
             )
+
+                IconButton(onClick = { expanded = true }, modifier = Modifier.align(Alignment.TopEnd)) {
+                    Icon(Icons.Outlined.Fullscreen, contentDescription = "Expand framing preview")
+                }
+            }
 
             // Fill Mode Selector
             Text(
@@ -436,6 +473,8 @@ private fun SlideFillPreviewStage(
     panX: Float,
     panY: Float,
     onTransformChange: (scale: Float, panX: Float, panY: Float) -> Unit,
+    fullScreen: Boolean = false,
+    onExpand: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val targetRatio = aspectRatioPreset.widthRatio.toFloat() / aspectRatioPreset.heightRatio.toFloat()
@@ -444,7 +483,7 @@ private fun SlideFillPreviewStage(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(maxPreviewHeight)
+            .then(if (fullScreen) Modifier.fillMaxHeight() else Modifier.height(maxPreviewHeight))
             .clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
@@ -457,15 +496,19 @@ private fun SlideFillPreviewStage(
         var frameWidthPx by remember { mutableFloatStateOf(1f) }
         var frameHeightPx by remember { mutableFloatStateOf(1f) }
 
-        val zoomModifier = if (selectedMode == FillMode.ZOOM_PAN_FILL) {
-            Modifier.pointerInput(slide.id, zoomScale, panX, panY) {
+        val latestScale by rememberUpdatedState(zoomScale)
+        val latestPanX by rememberUpdatedState(panX)
+        val latestPanY by rememberUpdatedState(panY)
+        val latestTransform by rememberUpdatedState(onTransformChange)
+        val zoomModifier = if (fullScreen || selectedMode == FillMode.ZOOM_PAN_FILL) {
+            Modifier.pointerInput(slide.id, fullScreen) {
                 detectTransformGestures { _, pan, zoom, _ ->
-                    val nextScale = FillTransformMath.clampZoom(zoomScale * zoom)
+                    val nextScale = FillTransformMath.clampZoom(latestScale * zoom)
                     val halfW = (frameWidthPx * 0.5f).coerceAtLeast(1f)
                     val halfH = (frameHeightPx * 0.5f).coerceAtLeast(1f)
-                    val nextPanX = FillTransformMath.clampPan(panX + (pan.x / halfW))
-                    val nextPanY = FillTransformMath.clampPan(panY + (pan.y / halfH))
-                    onTransformChange(nextScale, nextPanX, nextPanY)
+                    val nextPanX = FillTransformMath.clampPan(latestPanX + (pan.x / halfW))
+                    val nextPanY = FillTransformMath.clampPan(latestPanY + (pan.y / halfH))
+                    latestTransform(nextScale, nextPanX, nextPanY)
                 }
             }
         } else {
@@ -493,7 +536,10 @@ private fun SlideFillPreviewStage(
                     frameWidthPx = size.width.toFloat().coerceAtLeast(1f)
                     frameHeightPx = size.height.toFloat().coerceAtLeast(1f)
                 }
-                .then(zoomModifier),
+                .then(zoomModifier)
+                .pointerInput(slide.id, onExpand != null) {
+                    detectTapGestures { onExpand?.invoke() }
+                },
             contentAlignment = Alignment.Center,
         ) {
             // Background Fill Layer

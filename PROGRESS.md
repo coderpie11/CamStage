@@ -32,7 +32,7 @@
   - Auto Edge-Color Extend, Blurred Background, Solid Color, and Pinch-to-Zoom/Pan Fill editor
   - Per-slide fill metadata persistence in `project.json`
 
-- [ ] **Phase 4 — OpenGL ES 3.0 Dual-Surface Renderer & 10 GLSL Transitions** *(Physical USB Test: Moto G57 Power)*
+- [x] **Phase 4 — OpenGL ES 3.0 Dual-Surface Renderer & 10 GLSL Transitions** *(USB Test #1 passed core rendering, all transitions, navigation and rotation. Five follow-up fixes await device re-test.)*
   - Dual-surface EGL context manager (Preview surface + encoder `InputSurface`)
   - Layer 1 slide + background fill renderer + 10 lockable GLSL transition shaders
   - Dual navigation (edge tap zones + Volume Up/Down keys)
@@ -88,11 +88,12 @@
   - Built `:feature:editor` `SlideFillEditorScreen` (aspect-locked live preview for `9:16` and `16:9`, Auto Edge-Color Extend gradient, Blurred Background with API 31+ `Modifier.blur` and API 29–30 downsampled fallback, Solid Color 8-swatch grid + RGB sliders with hex preview, Pinch Zoom `1.0x–4.0x` & Drag Pan + Reset Framing, guided `"Configure Slide 1 of N"` queue defaulting unresolved slides to Auto Edge-Color Extend).
   - Updated `EditorScreen` & `CamStageNavHost` / `AppContainer` (`SlideEdgeColorExtractor` DI, auto-launch unresolved queue after in-app or Share Sheet import, compulsory Stage gate dialog + inline banner blocking Stage while unresolved slides remain, tap-any-slide to re-edit fill).
   - Verified `.\gradlew.bat assembleDebug testDebugUnitTest` (`BUILD SUCCESSFUL in 48s`, 25 unit tests passed, 0 failed, 0 skipped).
-  - Awaiting user confirmation before `git commit`.
+  - Committed locally as `f4208de`.
+- **Phase 4 (2026-12-12):** Implemented the EGL render thread, slide and master FBOs, saved fill modes, 10 transition styles, image/GIF/video textures, ordered annotation/camera hooks and optional encoder output. Wired the Stage preview, session transition selector, independent navigation preferences and Settings via AppContainer. Five shader sources passed host GLSL validation. The packaged debug APK requests only its own dynamic-receiver permission.
 
 ---
 
-## Cumulative Progress & Gap Audit (Phases 1–3)
+## Cumulative Progress & Gap Audit (Phases 1–4)
 
 ### 1. Completed Deliverables per Phase
 - **Phase 1 — Foundation, Docs, Multi-Module Scaffold & Theme System:**
@@ -112,11 +113,26 @@
   - [x] `SlideFillEditorScreen` (aspect-locked live preview, Edge Extend, Blurred Background with API 29–30 fallback, Solid Color swatches + RGB sliders, Pinch Zoom/Pan + Reset)
   - [x] Compulsory guided queue after in-app/Share Sheet import + Stage navigation gate + tap-slide re-edit
 
-### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–3)
-- **None** for Phases 1–3 requirements (100% of Phase 1, Phase 2, and Phase 3 deliverables are implemented and verified). *Note: `:engine:renderer`, `:engine:audio`, `:engine:recorder`, `:feature:stage`, and the Phase 4/5/8 placeholder cards in `:feature:settings` are intentionally scheduled for Phases 4–9 per the roadmap.*
+- **Phase 4 device follow-up (2026-12-12):**
+  - USB Test #1 on Moto G57 Power passed core rendering, all 10 transitions, dual navigation and rotation, as reported by the user.
+  - Fixed stale drag callbacks after reorders with rememberUpdatedState. Stable slide ID keys, handle-only gestures and slide-ID card clicks are retained.
+  - Added full-screen aspect-locked framing inspector with expand icon, preview tap, pinch/drag, automatic Zoom/Pan mode, Reset and Done sharing the editor's exact framing state.
+  - Reduced transitions to 250ms and updated timing assertions. Instant Cut remains immediate.
+  - GIFs loop with bounds set and render on a continuous tick, drawing to the same reusable bitmap and uploading it each tick without depending on invalidation callbacks.
+  - Stage HUD uses 1-based counters. Edge navigation uses detectTapGestures, which rejects movement beyond touch slop.
+  - Full build gate passed in 1m 33s. JUnit reports contain 29 tests, 0 failures, 0 errors and 0 skipped. Packaged APK permission inspection confirms zero network permissions.
+- **Phase 4 — Stage renderer and navigation:**
+  - [x] Media3 1.6.1, EGL preview and encoder outputs, master composite and ordered Layer 2/3 hooks.
+  - [x] Layer 1 image, native GIF and paused local video, five configured fill modes and ten directional transition styles.
+  - [x] DataStore preferences, Settings, session switcher, volume and edge navigation, aspect-locked Stage and Compose-only HUD.
+  - [x] Navigation, easing, viewport transforms and preference round-trip tests.
+
+### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–4)
+- Phases 1–3: None recorded.
+- Phase 4: Five follow-up fixes await Moto G57 Power re-test, including selection after repeated reorders, full-screen framing gestures, 250ms transitions, animated GIF playback and 1-based counter/edge taps. Hardware encoder integration remains scheduled for Phase 8.
 
 ### 3. Exact Total JUnit Test Count & Build Status
-- **Total JUnit Tests:** **25** (`25` passed, `0` failed, `0` skipped)
-  - `:core:model`: `19` (`AspectRatioMatcherTest` 4, `EdgeColorMathTest` 4, `FillTransformMathTest` 3, `ModelSerializationTest` 4, `SlideArrayOpsTest` 4)
+- **Total JUnit Tests:** **29** (29 passed, 0 failed, 0 skipped)
+  - `:core:model`: 23 (19 previous plus 4 StageTest methods)
   - `:core:storage`: `6` (`ProjectVaultStoreTest` 6)
-- **Build Gate (`.\gradlew.bat assembleDebug testDebugUnitTest`):** `BUILD SUCCESSFUL` (`344` tasks, `0` failures).
+- **Build gate** `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain` — BUILD SUCCESSFUL in 1m 33s, 344 actionable tasks (32 executed, 312 up-to-date), 0 failures.

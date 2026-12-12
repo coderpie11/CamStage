@@ -15,6 +15,9 @@ import com.camstage.core.storage.vault.VaultPaths
  */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
+    val stagePreferences by lazy { com.camstage.core.storage.preferences.StagePreferencesRepository(appContext) }
+    fun createRenderer(onError: (String)->Unit): com.camstage.engine.renderer.DualSurfaceStageRenderer =
+        com.camstage.engine.renderer.DualSurfaceStageRendererImpl(appContext,onError)
 
     val themePreferencesRepository: ThemePreferencesRepository by lazy {
         DataStoreThemePreferencesRepository(appContext)

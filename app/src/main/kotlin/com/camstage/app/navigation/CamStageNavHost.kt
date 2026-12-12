@@ -75,6 +75,7 @@ private val topLevelDestinations = listOf(
 
 @Composable
 fun CamStageAppShell(
+    registerVolume: (((Boolean)->Unit)?) -> Unit,
     appContainer: AppContainer,
     themeMode: ThemeMode,
     pendingSharedUris: List<Uri>,
@@ -158,6 +159,7 @@ fun CamStageAppShell(
             }
             composable(CamStageRoutes.SETTINGS) {
                 SettingsScreen(
+                    stageRepository = appContainer.stagePreferences,
                     themeMode = themeMode,
                     onToggleTheme = onToggleTheme,
                 )
@@ -225,7 +227,14 @@ fun CamStageAppShell(
                 arguments = listOf(navArgument("projectId") { type = NavType.StringType }),
             ) { backStackEntry ->
                 val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
-                StageScreen(projectId = projectId)
+                val project by remember(projectId) { appContainer.projectVaultRepository.observeProject(projectId) }
+                    .collectAsStateWithLifecycle(initialValue = null)
+                val prefs by appContainer.stagePreferences.preferences.collectAsStateWithLifecycle(initialValue = null)
+                val doc = project
+                val preferences = prefs
+                if (doc != null && preferences != null) StageScreen(doc, preferences,
+                    appContainer::createRenderer, { appContainer.projectVaultRepository.resolveProjectFile(projectId,it) },
+                    registerVolume, { navController.popBackStack() })
             }
         }
     }

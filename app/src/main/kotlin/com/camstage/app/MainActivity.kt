@@ -20,6 +20,16 @@ import com.camstage.core.theme.CamStageTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var stageVolume: ((Boolean)->Unit)? = null
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val navigate = stageVolume
+        val next = event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN
+        if (navigate != null && (next || event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP)) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) navigate(next)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
 
     private var pendingSharedUris by mutableStateOf<List<Uri>>(emptyList())
 
@@ -61,6 +71,7 @@ class MainActivity : ComponentActivity() {
 
             CamStageTheme(darkTheme = isDark) {
                 CamStageAppShell(
+                    registerVolume = { stageVolume = it },
                     appContainer = container,
                     themeMode = themeMode,
                     pendingSharedUris = pendingSharedUris,

@@ -23,6 +23,8 @@ android {
 }
 
 dependencies {
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.common)
     implementation(project(":core:model"))
     implementation(libs.androidx.core.ktx)
     testImplementation(libs.junit)

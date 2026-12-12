@@ -32,7 +32,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.material3.*
+import com.camstage.core.model.*
+import com.camstage.core.storage.preferences.StagePreferencesRepository
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -42,6 +46,7 @@ import com.camstage.core.model.ThemeMode
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    stageRepository: StagePreferencesRepository,
     themeMode: ThemeMode,
     onToggleTheme: () -> Unit,
     modifier: Modifier = Modifier,
@@ -131,19 +136,30 @@ fun SettingsScreen(
                 phaseBadge = "Phase 8",
             )
 
-            SettingsPlaceholderCard(
-                icon = Icons.Outlined.Animation,
-                title = "Transitions",
-                subtitle = "10 GPU GLSL transitions · Default & lock settings",
-                phaseBadge = "Phase 4",
-            )
-
-            SettingsPlaceholderCard(
-                icon = Icons.Outlined.Swipe,
-                title = "Navigation",
-                subtitle = "Edge tap zones & Volume Up/Down slide controls",
-                phaseBadge = "Phase 4",
-            )
+            val prefs by stageRepository.preferences.collectAsState(StagePreferences())
+            val scope = rememberCoroutineScope()
+            var expanded by remember { mutableStateOf(false) }
+            Text("Transition style", style = MaterialTheme.typography.titleMedium)
+            androidx.compose.foundation.layout.Box {
+                FilledTonalButton({ expanded=true }) { Text(prefs.selectedTransition.displayName) }
+                DropdownMenu(expanded,{ expanded=false }) {
+                    val descriptions = listOf("Switch immediately","Zoom into a crossfade","Sweep with directional blur",
+                        "Push over a receding card","Open a circle from the center","Blur through the crossfade",
+                        "Glide at two speeds","Shrink the outgoing slide","Rotate between shaded faces","Part from the center")
+                    TransitionType.entries.forEach { type ->
+                        DropdownMenuItem(text={ Column { Text(type.displayName); Text(descriptions[type.ordinal],style=MaterialTheme.typography.bodySmall) } },
+                            onClick={ expanded=false; scope.launch { stageRepository.transition(type) } })
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                Text("Invisible edge tap zones")
+                Switch(prefs.enableEdgeTapNavigation,{ scope.launch { stageRepository.edgeTap(it) } })
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                Text("Volume Up / Down keys")
+                Switch(prefs.enableVolumeKeyNavigation,{ scope.launch { stageRepository.volumeKeys(it) } })
+            }
 
             SettingsPlaceholderCard(
                 icon = Icons.Outlined.RadioButtonChecked,
