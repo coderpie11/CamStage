@@ -31,6 +31,17 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
     private var horizontal: StageCompositeFbo? = null
     private var blurred: StageCompositeFbo? = null
     private var media: SlideMedia? = null
+    private var outgoing: SlideMedia? = null
+    private var listener: ((String, Boolean, String?) -> Unit)? = null
+
+    override fun playbackListener(listener: ((String, Boolean, String?) -> Unit)?) {
+        this.listener = listener
+    }
+    override fun toggleVideo(slideId: String) = post {
+        media?.takeIf { it.item.id == slideId }?.toggle()
+        request()
+    }
+    override fun pauseVideo() = post { media?.pause() }
     private var aspect = AspectRatioPreset.PORTRAIT_9_16
     private var transition = TransitionType.DYNAMIC_ZOOM_PUNCH
     private var active = transition
@@ -39,6 +50,20 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
     private var annotation: StageLayer? = null
     private var camera: StageLayer? = null
     @Volatile private var closed=false
+    private val front = FrontCameraSource(context, handler) { if (!closed) request() }
+    private var cameraPass: CameraPass? = null
+    private var config = CameraOverlayConfig()
+    private var fade = 0f
+
+    override fun bindCamera(owner: androidx.lifecycle.LifecycleOwner?, rotation: Int, unavailable: () -> Unit) {
+        if (!closed) front.bind(owner, rotation, unavailable)
+    }
+
+    override fun cameraStyle(config: CameraOverlayConfig, backgroundFade: Float) = post {
+        this.config = config
+        fade = backgroundFade
+        request()
+    }
     private var failed=false
     private fun guard(action: () -> Unit) {
         if (!closed && !failed) try { action() } catch (e: Exception) {
@@ -90,10 +115,23 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
     }
     override fun showSlide(item:SlideItem,file:File,direction:Int)=post {
         targets()
-        val previous=media
-        if(previous!=null) layerOne(previous,from!!)
-        previous?.release(); media=null
-        media=SlideMedia(item,file,context,handler,::request)
+        outgoing?.release()
+        outgoing = null
+        val previous = media
+        previous?.pause()
+        if (previous?.isAnimated == true) outgoing = previous
+        else if (previous != null) {
+            layerOne(previous, from!!)
+            previous.release()
+        }
+        media = null
+        try {
+            media = SlideMedia(item, file, context, handler, { playing, error ->
+                main.post { if (!closed) listener?.invoke(item.id, playing, error) }
+            }, ::request)
+        } catch (e: Exception) {
+            main.post { onError(e.message ?: "Unable to open slide") }
+        }
         active=transition; this.direction=direction
         start=if(previous==null) -1000L else SystemClock.uptimeMillis()
         request()
@@ -136,13 +174,22 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
         else {
             layerOne(slide,to!!)
             if (!slide.frameReady && start >= 0) { start=SystemClock.uptimeMillis(); p=0f }
+            if (p < 1f) outgoing?.let { layerOne(it, from!!) }
             master.bind(); blend.use(); blend.sampler("uFromTex",from!!.color); blend.sampler("uToTex",to!!.color,1)
             glUniform1f(blend.loc("uProgress"),p); glUniform1f(blend.loc("uDirection"),direction.toFloat())
             glUniform1f(blend.loc("uAspect"),master.width.toFloat()/master.height)
             glUniform1i(blend.loc("style"),active.ordinal); blend.draw()
         }
+        if (p >= 1f && outgoing != null) {
+            outgoing?.release()
+            outgoing = null
+        }
         annotation?.render(master.width,master.height,time); master.bind()
         camera?.render(master.width,master.height,time)
+        front.feed?.let { feed ->
+            val pass = cameraPass ?: CameraPass().also { cameraPass = it }
+            pass.render(feed, config, master, blur, horizontal!!, blurred!!, fade, slide != null, time)
+        }
         fun present(o:Output,record:Boolean):Boolean {
             if(!EGL14.eglMakeCurrent(egl.display,o.window,o.window,EGL14.eglGetCurrentContext()))return false
             glBindFramebuffer(GL_READ_FRAMEBUFFER,master.id); glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0)
@@ -154,20 +201,26 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
         encoder?.let { if(!present(it,true))encoder=output(it,null,0,0) }
         egl.current()
         handler.removeCallbacks(frame)
-        if(p<1 || media?.isAnimated == true || encoder!=null || camera!=null)handler.postDelayed(frame,16)
+        val movingRing = front.feed != null && config.enabled && config.borderWidthFraction > 0 &&
+            config.borderMode == CameraBorderMode.ANIMATED_RGB
+        if (p < 1 || media?.isAnimated == true || media?.playing == true || encoder != null || camera != null || movingRing)
+            handler.postDelayed(frame, 16)
     }
     override fun release() {
         if(closed)return
         closed=true
+        front.bind(null, 0) {}
         handler.post {
             try {
+                cameraPass?.release()
+                outgoing?.release()
                 media?.release(); targetsReset()
                 if(::fill.isInitialized)fill.release()
                 if(::blur.isInitialized)blur.release()
                 if(::blend.isInitialized)blend.release()
                 preview?.let { egl.destroy(it.window) }; encoder?.let { egl.destroy(it.window) }
                 if(::egl.isInitialized)egl.release()
-            } finally { thread.quit() }
+            } finally { thread.quitSafely() }
         }
     }
 }

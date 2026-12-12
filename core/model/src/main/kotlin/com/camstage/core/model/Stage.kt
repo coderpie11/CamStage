@@ -7,6 +7,7 @@ data class StagePreferences(
     val selectedTransition: TransitionType = TransitionType.DYNAMIC_ZOOM_PUNCH,
     val enableEdgeTapNavigation: Boolean = true,
     val enableVolumeKeyNavigation: Boolean = true,
+    val cameraConfig: CameraOverlayConfig = CameraOverlayConfig(),
 )
 
 data class StageNavigator(val count: Int, val index: Int = 0, val direction: Int = 0) {

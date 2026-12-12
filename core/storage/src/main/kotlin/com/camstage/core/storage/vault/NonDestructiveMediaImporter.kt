@@ -1,6 +1,8 @@
 package com.camstage.core.storage.vault
 
 import android.content.Context
+import com.camstage.core.model.hasGifHeader
+import com.camstage.core.model.hasAnimatedWebP
 import android.graphics.BitmapFactory
 import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
@@ -79,7 +81,7 @@ class NonDestructiveMediaImporter(
         val mimeType = contentResolver.getType(uri)?.lowercase(Locale.ROOT)
         val originalName = queryDisplayName(uri)
         val extension = resolveExtension(originalName, mimeType)
-        val mediaType = detectMediaType(mimeType, extension) ?: return null
+
 
         val slideId = UUID.randomUUID().toString()
         val fileName = "$slideId.$extension"
@@ -100,6 +102,11 @@ class NonDestructiveMediaImporter(
             return null
         }
 
+        val mediaType = if (destFile.hasGifHeader() || destFile.hasAnimatedWebP()) MediaType.GIF else
+            detectMediaType(mimeType, extension) ?: run {
+                destFile.delete()
+                return null
+            }
         val metadata = extractMetadata(destFile, mediaType)
         val edgeColors = edgeColorExtractor.extract(destFile, mediaType)
         val needsFill = AspectRatioMatcher.needsFillConfiguration(

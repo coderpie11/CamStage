@@ -28,6 +28,9 @@ android {
 }
 
 dependencies {
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(project(":core:model"))
     implementation(project(":core:theme"))
     implementation(project(":core:storage"))

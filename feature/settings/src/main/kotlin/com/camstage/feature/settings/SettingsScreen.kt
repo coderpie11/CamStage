@@ -161,12 +161,11 @@ fun SettingsScreen(
                 Switch(prefs.enableVolumeKeyNavigation,{ scope.launch { stageRepository.volumeKeys(it) } })
             }
 
-            SettingsPlaceholderCard(
-                icon = Icons.Outlined.RadioButtonChecked,
-                title = "Camera Border",
-                subtitle = "Thickness, solid color, 2/3-color gradient & animated RGB",
-                phaseBadge = "Phase 5",
-            )
+            var camera by remember { mutableStateOf<CameraOverlayConfig?>(null) }
+            com.camstage.core.theme.CameraControls(camera ?: prefs.cameraConfig) { updated ->
+                camera = updated
+                scope.launch { stageRepository.camera(updated) }
+            }
         }
     }
 }

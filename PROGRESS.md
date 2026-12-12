@@ -32,12 +32,12 @@
   - Auto Edge-Color Extend, Blurred Background, Solid Color, and Pinch-to-Zoom/Pan Fill editor
   - Per-slide fill metadata persistence in `project.json`
 
-- [x] **Phase 4 — OpenGL ES 3.0 Dual-Surface Renderer & 10 GLSL Transitions** *(USB Test #1 passed core rendering, all transitions, navigation and rotation. Five follow-up fixes await device re-test.)*
+- [x] **Phase 4 — OpenGL ES 3.0 Dual-Surface Renderer & 10 GLSL Transitions** *(USB Test #1 passed core rendering, all transitions, navigation and rotation. Counter and edge taps passed USB Test #2. Editor and playback retests remain open.)*
   - Dual-surface EGL context manager (Preview surface + encoder `InputSurface`)
   - Layer 1 slide + background fill renderer + 10 lockable GLSL transition shaders
   - Dual navigation (edge tap zones + Volume Up/Down keys)
 
-- [ ] **Phase 5 — Layer 3 Circular Front Camera (`CameraX`) & Border Shaders** *(Physical USB Test: Moto G57 Power)*
+- [x] **Phase 5 — Layer 3 Front Camera (`CameraX`), Polygon Sides & Border Shaders** *(USB Test #2 complete, playback and shape follow-up pending device retest)*
   - `CameraX` `SurfaceTexture` feed into OpenGL ES 3.0 Layer 3
   - Free drag, pinch resize, Camera Lock, 6 snap presets (including Full-Screen Circle with blurred slide / fallback solids)
   - Thickness, solid color, 2/3-color gradient, and animated moving RGB border shader
@@ -91,9 +91,19 @@
   - Committed locally as `f4208de`.
 - **Phase 4 (2026-12-12):** Implemented the EGL render thread, slide and master FBOs, saved fill modes, 10 transition styles, image/GIF/video textures, ordered annotation/camera hooks and optional encoder output. Wired the Stage preview, session transition selector, independent navigation preferences and Settings via AppContainer. Five shader sources passed host GLSL validation. The packaged debug APK requests only its own dynamic-receiver permission.
 
+- **Phase 5 (2026-12-12)** — Added CameraX 1.4.2 front Preview, per-request OES textures and camera lifecycle management. Layer 3 renders into the shared master FBO after the annotation hook. The Compose controls share persisted camera styles with Settings. Replaced the GIF drawable ticker with a streaming Kotlin decoder and per-frame deadlines. Added GIF87a/GIF89a sniffing on import and playback of older vault items.
+
 ---
 
-## Cumulative Progress & Gap Audit (Phases 1–4)
+## USB Test #2 and Phase 5 follow-up
+
+- Moto G57 Power results reported by the user — Stage counter, edge taps, permission flow, circular mask, drag, pinch, lock, six snaps, full-screen backgrounds, moving RGB and slide transitions behind the camera passed.
+- GIF and animated WebP recognition now checks the private file during import and load, including legacy IMAGE slides. The animated WebP path reads RIFF animation frames, applies frame offsets, blending and disposal, and reuses bitmap storage. Short GIF delays below 20 ms become 100 ms. Outgoing animations retain their decoder and saved fill through the transition.
+- Video slides load paused. Stage Play/Pause controls Media3, preserves the last frame at end, restarts from zero on replay, and pauses on lifecycle exit. Seeking and audio controls remain in Phase 7.
+- Updated the previous circle-only design per the user's Polygon Sides request. Circle remains the default. Settings and Stage share the selector, flip, camera borders and adjustable four-sided dimensions. The Layer 3 shader uses pixel-space distances and aspect-fill cropping. Resize handles and playback controls are Compose-only.
+- Retest animated GIF and WebP loops on previously imported and new slides, transitions in both directions, video start/pause/end/replay, shapes 3–10, flip, lock, four-sided resize and persistence in both stage orientations.
+
+## Cumulative Progress & Gap Audit (Phases 1–5)
 
 ### 1. Completed Deliverables per Phase
 - **Phase 1 — Foundation, Docs, Multi-Module Scaffold & Theme System:**
@@ -119,7 +129,7 @@
   - Added full-screen aspect-locked framing inspector with expand icon, preview tap, pinch/drag, automatic Zoom/Pan mode, Reset and Done sharing the editor's exact framing state.
   - Reduced transitions to 250ms and updated timing assertions. Instant Cut remains immediate.
   - GIFs loop with bounds set and render on a continuous tick, drawing to the same reusable bitmap and uploading it each tick without depending on invalidation callbacks.
-  - Stage HUD uses 1-based counters. Edge navigation uses detectTapGestures, which rejects movement beyond touch slop.
+  - Stage HUD uses 1-based counters. Phase 5 added explicit movement and multi-touch rejection to edge navigation.
   - Full build gate passed in 1m 33s. JUnit reports contain 29 tests, 0 failures, 0 errors and 0 skipped. Packaged APK permission inspection confirms zero network permissions.
 - **Phase 4 — Stage renderer and navigation:**
   - [x] Media3 1.6.1, EGL preview and encoder outputs, master composite and ordered Layer 2/3 hooks.
@@ -127,12 +137,22 @@
   - [x] DataStore preferences, Settings, session switcher, volume and edge navigation, aspect-locked Stage and Compose-only HUD.
   - [x] Navigation, easing, viewport transforms and preference round-trip tests.
 
-### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–4)
+- **Phase 5 — Front camera and USB follow-up**
+  - [x] Camera permission, slide-only operation after denial, front preview, circular mask, zero-width or solid/gradient/RGB border, full-screen Gaussian blur and four solid backgrounds.
+  - [x] Six 220 ms snap targets, lock, drag and pinch, Stage style sheet, Settings and backwards-compatible camera preferences.
+  - [x] Single-pointer edge taps with movement rejection, 1-based Stage and 0-based editor, frame-timed GIF decoding with reusable bitmap and 100 ms fallback for delays below 20 ms. The reader samples during LZW decompression, bounds the canvas to a 1920 px edge and handles transparency, interlacing and frame disposal.
+
+  - [x] Animated WebP, live outgoing animations, video Play/Pause and replay, Polygon Sides, flip, expandable box and shape-aware hit testing.
+
+### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–5)
 - Phases 1–3: None recorded.
-- Phase 4: Five follow-up fixes await Moto G57 Power re-test, including selection after repeated reorders, full-screen framing gestures, 250ms transitions, animated GIF playback and 1-based counter/edge taps. Hardware encoder integration remains scheduled for Phase 8.
+- Phase 4: Repeated reorder selection and full-screen editor framing still lack a reported physical retest. Media retest is included in Phase 5.
+
+- Phase 5: The new media and shape changes await physical retest. Phase 7 covers seeking and audio mixing. Hardware encoder verification belongs to Phase 8.
 
 ### 3. Exact Total JUnit Test Count & Build Status
-- **Total JUnit Tests:** **29** (29 passed, 0 failed, 0 skipped)
-  - `:core:model`: 23 (19 previous plus 4 StageTest methods)
+- **Total JUnit Tests:** **42** (42 passed, 0 failed, 0 skipped)
+  - `:core:model`: 36 (23 previous, 10 CameraLayoutTest methods and 3 SampledGifTest methods)
   - `:core:storage`: `6` (`ProjectVaultStoreTest` 6)
-- **Build gate** `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain` — BUILD SUCCESSFUL in 1m 33s, 344 actionable tasks (32 executed, 312 up-to-date), 0 failures.
+- **Build gate** `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain` — BUILD SUCCESSFUL in 1m 32s, 344 actionable tasks (48 executed, 296 up-to-date), 0 failures.
+- Camera fragment shader passed host GLSL validation. Packaged APK lists CAMERA and the app-private receiver permission only. No INTERNET permission.

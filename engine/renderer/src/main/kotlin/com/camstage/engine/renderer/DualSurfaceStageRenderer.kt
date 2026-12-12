@@ -2,7 +2,8 @@ package com.camstage.engine.renderer
 
 import android.view.Surface
 import com.camstage.core.model.AspectRatioPreset
-import com.camstage.core.model.CameraBorderConfig
+import com.camstage.core.model.CameraOverlayConfig
+import androidx.lifecycle.LifecycleOwner
 import com.camstage.core.model.TransitionType
 
 /**
@@ -22,5 +23,10 @@ interface DualSurfaceStageRenderer {
         if (surface == null) detachEncoderSurface() else attachEncoderSurface(surface,width,height)
     }
     fun setOverlayLayers(annotation: StageLayer?, camera: StageLayer?)
+    fun bindCamera(owner: LifecycleOwner?, rotation: Int, unavailable: () -> Unit)
+    fun cameraStyle(config: CameraOverlayConfig, backgroundFade: Float)
+    fun toggleVideo(slideId: String)
+    fun pauseVideo()
+    fun playbackListener(listener: ((String, Boolean, String?) -> Unit)?)
     fun release()
 }

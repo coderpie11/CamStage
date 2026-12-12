@@ -233,6 +233,7 @@ fun CamStageAppShell(
                 val doc = project
                 val preferences = prefs
                 if (doc != null && preferences != null) StageScreen(doc, preferences,
+                    { config -> scope.launch { appContainer.stagePreferences.camera(config) } },
                     appContainer::createRenderer, { appContainer.projectVaultRepository.resolveProjectFile(projectId,it) },
                     registerVolume, { navController.popBackStack() })
             }
