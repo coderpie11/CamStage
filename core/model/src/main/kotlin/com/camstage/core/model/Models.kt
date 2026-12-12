@@ -88,6 +88,10 @@ data class SlideFillConfig(
     val zoomScale: Float = 1f,
     val panX: Float = 0f,
     val panY: Float = 0f,
+    val edgeTopColorArgb: Long = 0xFF000000,
+    val edgeBottomColorArgb: Long = 0xFF000000,
+    val edgeLeftColorArgb: Long = 0xFF000000,
+    val edgeRightColorArgb: Long = 0xFF000000,
 )
 
 @Serializable

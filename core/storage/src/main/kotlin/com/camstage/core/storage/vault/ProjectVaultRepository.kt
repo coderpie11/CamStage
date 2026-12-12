@@ -3,6 +3,7 @@ package com.camstage.core.storage.vault
 import com.camstage.core.model.AspectRatioPreset
 import com.camstage.core.model.ProjectDocument
 import com.camstage.core.model.ProjectSummary
+import com.camstage.core.model.SlideFillConfig
 import com.camstage.core.model.SlideItem
 import com.camstage.core.model.toSummary
 import kotlinx.coroutines.CoroutineDispatcher
@@ -29,6 +30,11 @@ interface ProjectVaultRepository {
     suspend fun appendSlides(projectId: String, newSlides: List<SlideItem>): ProjectDocument?
     suspend fun reorderSlides(projectId: String, fromIndex: Int, toIndex: Int): ProjectDocument?
     suspend fun deleteSlide(projectId: String, slideId: String): ProjectDocument?
+    suspend fun updateSlideFillConfig(
+        projectId: String,
+        slideId: String,
+        fillConfig: SlideFillConfig,
+    ): ProjectDocument?
     fun projectMediaDir(projectId: String): File
     fun resolveProjectFile(projectId: String, relativePath: String): File
 }
@@ -129,6 +135,20 @@ class LocalProjectVaultRepository(
         mutex.withLock {
             val updated = store.deleteSlide(projectId, slideId)
             publishDocuments(store.listProjectDocuments())
+            updated
+        }
+    }
+
+    override suspend fun updateSlideFillConfig(
+        projectId: String,
+        slideId: String,
+        fillConfig: SlideFillConfig,
+    ): ProjectDocument? = withContext(ioDispatcher) {
+        mutex.withLock {
+            val updated = store.updateSlideFillConfig(projectId, slideId, fillConfig)
+            if (updated != null) {
+                publishDocuments(store.listProjectDocuments())
+            }
             updated
         }
     }

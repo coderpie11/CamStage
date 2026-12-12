@@ -117,4 +117,29 @@ class ModelSerializationTest {
         val borderEncoded = json.encodeToString(CameraBorderConfig.serializer(), border)
         assertEquals(border, json.decodeFromString(CameraBorderConfig.serializer(), borderEncoded))
     }
+
+    @Test
+    fun `legacy slide fill config without edge colors deserializes with defaults`() {
+        val legacyJson = """
+            {
+              "mode": "SOLID_COLOR",
+              "solidColorArgb": 4283385573,
+              "zoomScale": 1.5,
+              "panX": -0.25,
+              "panY": 0.5
+            }
+        """.trimIndent()
+
+        val decoded = json.decodeFromString(SlideFillConfig.serializer(), legacyJson)
+
+        assertEquals(FillMode.SOLID_COLOR, decoded.mode)
+        assertEquals(0xFF4F46E5L, decoded.solidColorArgb)
+        assertEquals(1.5f, decoded.zoomScale, 0.0001f)
+        assertEquals(-0.25f, decoded.panX, 0.0001f)
+        assertEquals(0.5f, decoded.panY, 0.0001f)
+        assertEquals(0xFF000000L, decoded.edgeTopColorArgb)
+        assertEquals(0xFF000000L, decoded.edgeBottomColorArgb)
+        assertEquals(0xFF000000L, decoded.edgeLeftColorArgb)
+        assertEquals(0xFF000000L, decoded.edgeRightColorArgb)
+    }
 }

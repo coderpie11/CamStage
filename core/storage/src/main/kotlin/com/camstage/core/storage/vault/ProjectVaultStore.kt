@@ -1,9 +1,11 @@
 package com.camstage.core.storage.vault
 
 import com.camstage.core.model.AspectRatioPreset
+import com.camstage.core.model.FillTransformMath
 import com.camstage.core.model.ProjectDocument
 import com.camstage.core.model.ProjectSummary
 import com.camstage.core.model.SlideArrayOps
+import com.camstage.core.model.SlideFillConfig
 import com.camstage.core.model.SlideItem
 import com.camstage.core.model.toSummary
 import kotlinx.serialization.json.Json
@@ -138,6 +140,26 @@ class ProjectVaultStore(
             updatedAtEpochMs = clock(),
         )
         writeProjectAtomic(projectDir, updated)
+        return updated
+    }
+
+    fun updateSlideFillConfig(
+        projectId: String,
+        slideId: String,
+        fillConfig: SlideFillConfig,
+    ): ProjectDocument? {
+        val existing = readProject(projectId) ?: return null
+        if (existing.slides.none { it.id == slideId }) return null
+
+        val clampedConfig = FillTransformMath.clampConfig(fillConfig)
+        val updatedSlides = existing.slides.map { slide ->
+            if (slide.id == slideId) slide.copy(fillConfig = clampedConfig) else slide
+        }
+        val updated = existing.copy(
+            slides = updatedSlides,
+            updatedAtEpochMs = clock(),
+        )
+        writeProjectAtomic(VaultPaths.projectRoot(projectsRootDir, projectId), updated)
         return updated
     }
 

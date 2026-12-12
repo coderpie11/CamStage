@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,9 @@ import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,6 +46,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -74,6 +79,7 @@ import coil.decode.ImageDecoderDecoder
 import coil.decode.VideoFrameDecoder
 import coil.request.ImageRequest
 import com.camstage.core.model.FillMode
+import com.camstage.core.model.FillTransformMath
 import com.camstage.core.model.MediaType
 import com.camstage.core.model.SlideArrayOps
 import com.camstage.core.model.SlideItem
@@ -90,6 +96,8 @@ fun EditorScreen(
     repository: ProjectVaultRepository,
     mediaImporter: NonDestructiveMediaImporter,
     onBack: () -> Unit,
+    onEditSlideFill: (slideId: String) -> Unit,
+    onConfigureUnresolvedSlides: () -> Unit,
     onOpenStage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -99,6 +107,7 @@ fun EditorScreen(
     val project by repository.observeProject(projectId).collectAsStateWithLifecycle(initialValue = null)
 
     var isImporting by remember { mutableStateOf(false) }
+    var showUnresolvedStageDialog by remember { mutableStateOf(false) }
 
     // Local preview ordering during touch drag so drag-and-drop stays responsive before committing
     var displaySlides by remember { mutableStateOf<List<SlideItem>>(emptyList()) }
@@ -136,13 +145,17 @@ fun EditorScreen(
                 try {
                     val result = mediaImporter.importUris(projectId, uris)
                     val importedCount = result.importedSlides.size
-                    val msg = buildString {
-                        append("Imported $importedCount ${if (importedCount == 1) "slide" else "slides"}")
-                        if (result.skippedCount > 0) {
-                            append(" (${result.skippedCount} skipped)")
+                    if (FillTransformMath.hasUnresolvedSlides(result.importedSlides)) {
+                        onConfigureUnresolvedSlides()
+                    } else {
+                        val msg = buildString {
+                            append("Imported $importedCount ${if (importedCount == 1) "slide" else "slides"}")
+                            if (result.skippedCount > 0) {
+                                append(" (${result.skippedCount} skipped)")
+                            }
                         }
+                        snackbarHostState.showSnackbar(msg)
                     }
-                    snackbarHostState.showSnackbar(msg)
                 } finally {
                     isImporting = false
                 }
@@ -210,7 +223,14 @@ fun EditorScreen(
                     }
                     Spacer(modifier = Modifier.width(6.dp))
                     Button(
-                        onClick = { onOpenStage(projectId) },
+                        onClick = {
+                            val slides = project?.slides.orEmpty()
+                            if (FillTransformMath.hasUnresolvedSlides(slides)) {
+                                showUnresolvedStageDialog = true
+                            } else {
+                                onOpenStage(projectId)
+                            }
+                        },
                         enabled = project != null,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier.padding(end = 8.dp),
@@ -308,6 +328,14 @@ fun EditorScreen(
                     }
                 }
             } else {
+                val unresolvedCount = displaySlides.count { it.fillConfig.mode == FillMode.UNRESOLVED }
+                if (unresolvedCount > 0) {
+                    UnresolvedFillBanner(
+                        unresolvedCount = unresolvedCount,
+                        onConfigureNow = onConfigureUnresolvedSlides,
+                    )
+                }
+
                 var itemHeightPx by remember { mutableFloatStateOf(160f) }
 
                 LazyColumn(
@@ -334,6 +362,7 @@ fun EditorScreen(
                             onMeasuredHeight = { height ->
                                 if (height > 0f) itemHeightPx = height
                             },
+                            onClick = { onEditSlideFill(slide.id) },
                             onDragStart = {
                                 draggingFromIndex = index
                                 draggingCurrentIndex = index
@@ -402,6 +431,94 @@ fun EditorScreen(
             }
         }
     }
+
+    if (showUnresolvedStageDialog) {
+        val unresolvedCount = displaySlides.count { it.fillConfig.mode == FillMode.UNRESOLVED }
+        val slideWord = if (unresolvedCount == 1) "slide still needs" else "slides still need"
+        AlertDialog(
+            onDismissRequest = { showUnresolvedStageDialog = false },
+            title = { Text("Slide Framing Required") },
+            text = {
+                Text(
+                    text = "$unresolvedCount $slideWord background fill configured to match this project's aspect ratio before starting Stage.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showUnresolvedStageDialog = false
+                        onConfigureUnresolvedSlides()
+                    },
+                ) {
+                    Text("Configure Now")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUnresolvedStageDialog = false }) {
+                    Text("Later")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun UnresolvedFillBanner(
+    unresolvedCount: Int,
+    onConfigureNow: () -> Unit,
+) {
+    val label = if (unresolvedCount == 1) {
+        "1 slide needs background fill"
+    } else {
+        "$unresolvedCount slides need background fill"
+    }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.WarningAmber,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            FilledTonalButton(
+                onClick = onConfigureNow,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = "Configure Now",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -414,6 +531,7 @@ private fun SlideSequenceCard(
     isDragging: Boolean,
     dragTranslationY: Float,
     onMeasuredHeight: (Float) -> Unit,
+    onClick: () -> Unit,
     onDragStart: () -> Unit,
     onDragDelta: (Float) -> Unit,
     onDragEnd: () -> Unit,
@@ -432,7 +550,8 @@ private fun SlideSequenceCard(
                 translationY = dragTranslationY
                 scaleX = if (isDragging) 1.02f else 1.0f
                 scaleY = if (isDragging) 1.02f else 1.0f
-            },
+            }
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -564,6 +683,29 @@ private fun SlideSequenceCard(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Tune,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = slide.fillConfig.mode.displayChipLabel(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -607,6 +749,15 @@ private fun SlideSequenceCard(
             }
         }
     }
+}
+
+private fun FillMode.displayChipLabel(): String = when (this) {
+    FillMode.MATCHED_FULL -> "Full Match"
+    FillMode.UNRESOLVED -> "Fill Required"
+    FillMode.AUTO_EDGE_EXTEND -> "Edge Extend"
+    FillMode.BLURRED_BACKGROUND -> "Blurred"
+    FillMode.SOLID_COLOR -> "Solid Color"
+    FillMode.ZOOM_PAN_FILL -> "Zoom & Pan"
 }
 
 private fun formatDurationMs(durationMs: Long): String {

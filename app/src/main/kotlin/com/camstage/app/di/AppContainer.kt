@@ -7,6 +7,7 @@ import com.camstage.core.storage.vault.LocalProjectVaultRepository
 import com.camstage.core.storage.vault.NonDestructiveMediaImporter
 import com.camstage.core.storage.vault.ProjectVaultRepository
 import com.camstage.core.storage.vault.ProjectVaultStore
+import com.camstage.core.storage.vault.SlideEdgeColorExtractor
 import com.camstage.core.storage.vault.VaultPaths
 
 /**
@@ -27,10 +28,15 @@ class AppContainer(context: Context) {
         LocalProjectVaultRepository(projectVaultStore)
     }
 
+    val slideEdgeColorExtractor: SlideEdgeColorExtractor by lazy {
+        SlideEdgeColorExtractor(appContext)
+    }
+
     val nonDestructiveMediaImporter: NonDestructiveMediaImporter by lazy {
         NonDestructiveMediaImporter(
             context = appContext,
             repository = projectVaultRepository,
+            edgeColorExtractor = slideEdgeColorExtractor,
         )
     }
 }

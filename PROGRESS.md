@@ -27,7 +27,7 @@
   - In-app multi-media picker + Gallery Share Sheet (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`)
   - `0, 1, 2...` drag-and-drop slide sequence organizer + reordering unit tests
 
-- [ ] **Phase 3 — Compulsory Slide Fit & Background Fill Editor**
+- [x] **Phase 3 — Compulsory Slide Fit & Background Fill Editor**
   - Aspect-ratio mismatch detection & unconfigured badge
   - Auto Edge-Color Extend, Blurred Background, Solid Color, and Pinch-to-Zoom/Pan Fill editor
   - Per-slide fill metadata persistence in `project.json`
@@ -81,4 +81,42 @@
   - Built `:feature:projects` (`ProjectsScreen` with Projects/Recordings segmented switch, Create/Rename/Delete dialogs, unresolved-fill badge; `AddToProjectSheet` for external share intake) and `:feature:editor` (`EditorScreen` with `OpenMultipleDocuments` picker, offline Coil thumbnails, drag-and-drop + Move Up/Down reordering, `"Fill Required"` status chips).
   - Wired `:app` (`AppContainer`, `MainActivity` `ACTION_SEND`/`ACTION_SEND_MULTIPLE` handling, `AndroidManifest.xml` `singleTop` + share filters with zero `INTERNET` permission, `CamStageNavHost` routing).
   - Verified `.\gradlew.bat assembleDebug testDebugUnitTest` (`BUILD SUCCESSFUL in 2m 38s`, 16 unit tests passed, 0 failed, 0 skipped).
+- **Phase 3 (2026-12-12):** Completed compulsory Slide Fit & Background Fill Editor and updated `AGENTS.md`:
+  - Added the permanent **Mandatory Cumulative Progress & Gap Audit** rule to `AGENTS.md` Section 7.
+  - Extended `:core:model` (`SlideFillConfig` backwards-compatible edge color fields, `FillTransformMath`, `EdgeColorMath`) with 8 new JUnit tests (`FillTransformMathTest` 3, `EdgeColorMathTest` 4, legacy `SlideFillConfig` JSON test 1).
+  - Implemented `:core:storage` (`SlideEdgeColorExtractor` with EXIF-aware downsampled image/GIF & `MediaMetadataRetriever` video frame border sampling + bitmap recycling, pre-populated in `NonDestructiveMediaImporter`; `updateSlideFillConfig` in `ProjectVaultStore` & `LocalProjectVaultRepository`) with 1 new JUnit test (`ProjectVaultStoreTest` now 6 tests).
+  - Built `:feature:editor` `SlideFillEditorScreen` (aspect-locked live preview for `9:16` and `16:9`, Auto Edge-Color Extend gradient, Blurred Background with API 31+ `Modifier.blur` and API 29–30 downsampled fallback, Solid Color 8-swatch grid + RGB sliders with hex preview, Pinch Zoom `1.0x–4.0x` & Drag Pan + Reset Framing, guided `"Configure Slide 1 of N"` queue defaulting unresolved slides to Auto Edge-Color Extend).
+  - Updated `EditorScreen` & `CamStageNavHost` / `AppContainer` (`SlideEdgeColorExtractor` DI, auto-launch unresolved queue after in-app or Share Sheet import, compulsory Stage gate dialog + inline banner blocking Stage while unresolved slides remain, tap-any-slide to re-edit fill).
+  - Verified `.\gradlew.bat assembleDebug testDebugUnitTest` (`BUILD SUCCESSFUL in 48s`, 25 unit tests passed, 0 failed, 0 skipped).
   - Awaiting user confirmation before `git commit`.
+
+---
+
+## Cumulative Progress & Gap Audit (Phases 1–3)
+
+### 1. Completed Deliverables per Phase
+- **Phase 1 — Foundation, Docs, Multi-Module Scaffold & Theme System:**
+  - [x] `AGENTS.md`, `SPEC.md`, `PROGRESS.md`, `README.md`
+  - [x] Gradle `8.13` wrapper, `gradle/libs.versions.toml` (AGP `8.13.2`, Kotlin `2.2.21`, `compileSdk = 35`), `.gitignore`, `local.properties`
+  - [x] All 11 modules scaffolded (`:app`, `:core:model`, `:core:theme`, `:core:storage`, `:engine:renderer`, `:engine:audio`, `:engine:recorder`, `:feature:projects`, `:feature:editor`, `:feature:stage`, `:feature:settings`)
+  - [x] 4-color Material 3 Light/Dark `CamStageTheme`, `DataStoreThemePreferencesRepository`, working Settings Sun/Moon toggle, manual `AppContainer` DI
+- **Phase 2 — Project Vault, Non-Destructive Media Intake & Sequence Editor:**
+  - [x] Coil `2.7.0` (`coil-compose`, `coil-gif`, `coil-video`) offline thumbnails
+  - [x] Pure JVM vault schemas (`MediaType`, `FillMode`, `SlideFillConfig`, `SlideItem`, `RecordingItem`, `ProjectDocument`, `ProjectSummary`) + `SlideArrayOps` + `AspectRatioMatcher`
+  - [x] `ProjectVaultStore` (atomic `.tmp` + rename JSON, `media/`/`overlays/`/`recordings/`) & `LocalProjectVaultRepository`
+  - [x] `NonDestructiveMediaImporter` (raw byte copy, EXIF & video rotation dimensions + duration)
+  - [x] `ProjectsScreen` (Projects/Recordings tabs, Create/Rename/Delete dialogs) + `AddToProjectSheet` (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`) + `EditorScreen` (`OpenMultipleDocuments`, `0, 1, 2...` drag-and-drop & Move Up/Down)
+- **Phase 3 — Compulsory Slide Fit & Background Fill Editor:**
+  - [x] Backwards-compatible `SlideFillConfig` edge colors + `FillTransformMath` + `EdgeColorMath`
+  - [x] `SlideEdgeColorExtractor` + automatic edge sampling during import + `updateSlideFillConfig` atomic persistence
+  - [x] `SlideFillEditorScreen` (aspect-locked live preview, Edge Extend, Blurred Background with API 29–30 fallback, Solid Color swatches + RGB sliders, Pinch Zoom/Pan + Reset)
+  - [x] Compulsory guided queue after in-app/Share Sheet import + Stage navigation gate + tap-slide re-edit
+
+### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–3)
+- **None** for Phases 1–3 requirements (100% of Phase 1, Phase 2, and Phase 3 deliverables are implemented and verified). *Note: `:engine:renderer`, `:engine:audio`, `:engine:recorder`, `:feature:stage`, and the Phase 4/5/8 placeholder cards in `:feature:settings` are intentionally scheduled for Phases 4–9 per the roadmap.*
+
+### 3. Exact Total JUnit Test Count & Build Status
+- **Total JUnit Tests:** **25** (`25` passed, `0` failed, `0` skipped)
+  - `:core:model`: `19` (`AspectRatioMatcherTest` 4, `EdgeColorMathTest` 4, `FillTransformMathTest` 3, `ModelSerializationTest` 4, `SlideArrayOpsTest` 4)
+  - `:core:storage`: `6` (`ProjectVaultStoreTest` 6)
+- **Build Gate (`.\gradlew.bat assembleDebug testDebugUnitTest`):** `BUILD SUCCESSFUL` (`344` tasks, `0` failures).

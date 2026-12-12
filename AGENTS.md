@@ -59,4 +59,8 @@ Feature modules (`:feature:*`) MUST NOT depend directly on sibling `:feature:*` 
 
 ## 7. Phase Handoff Protocol
 - Update `PROGRESS.md` after every phase with completed deliverables, verification results, and handoff notes.
+- **Mandatory Cumulative Progress & Gap Audit:** At the end of EVERY phase report (and inside `PROGRESS.md`), you MUST output a **"Cumulative Progress & Gap Audit"** covering ALL phases from Phase 1 through the current phase:
+  1. Completed deliverables per phase (brief checklist).
+  2. Any skipped, partial, deferred, or stubbed items from the current OR any earlier phase (explicitly write `None` only if 100% of prior phase requirements are implemented and verified).
+  3. Exact total JUnit test count and build status.
 - Do NOT commit (`git commit`) or push (`git push`) changes automatically; wait for explicit user confirmation before committing.

@@ -153,4 +153,56 @@ class ProjectVaultStoreTest {
         assertNotNull(store.readProject("p2"))
         assertEquals(listOf("p2"), store.listProjectSummaries().map { it.id })
     }
+
+    @Test
+    fun `updateSlideFillConfig persists clamped config and rejects missing slide or project`() {
+        val store = createStore()
+        val created = store.createProject("FillTest", AspectRatioPreset.PORTRAIT_9_16, projectId = "p-fill")
+
+        val slide = SlideItem(
+            id = "s-fill",
+            mediaType = MediaType.IMAGE,
+            relativeMediaPath = "media/s-fill.png",
+            originalFileName = "photo.png",
+            widthPx = 1920,
+            heightPx = 1080,
+            fillConfig = SlideFillConfig(
+                mode = FillMode.UNRESOLVED,
+                edgeTopColorArgb = 0xFF112233,
+                edgeBottomColorArgb = 0xFF445566,
+                edgeLeftColorArgb = 0xFF778899,
+                edgeRightColorArgb = 0xFFAABBCC,
+            ),
+        )
+        store.appendSlides("p-fill", listOf(slide))
+
+        val newConfig = SlideFillConfig(
+            mode = FillMode.ZOOM_PAN_FILL,
+            solidColorArgb = 0xFF4F46E5,
+            zoomScale = 8.0f, // should clamp to 4.0f
+            panX = -3.0f,     // should clamp to -1.0f
+            panY = 2.0f,      // should clamp to 1.0f
+            edgeTopColorArgb = 0xFF112233,
+            edgeBottomColorArgb = 0xFF445566,
+            edgeLeftColorArgb = 0xFF778899,
+            edgeRightColorArgb = 0xFFAABBCC,
+        )
+
+        val updated = store.updateSlideFillConfig("p-fill", "s-fill", newConfig)
+        assertNotNull(updated)
+        assertTrue((updated?.updatedAtEpochMs ?: 0L) > created.updatedAtEpochMs)
+
+        val reloaded = store.readProject("p-fill")
+        val reloadedConfig = reloaded?.slides?.firstOrNull()?.fillConfig
+        assertNotNull(reloadedConfig)
+        assertEquals(FillMode.ZOOM_PAN_FILL, reloadedConfig?.mode)
+        assertEquals(4.0f, reloadedConfig?.zoomScale ?: 0f, 0.0001f)
+        assertEquals(-1.0f, reloadedConfig?.panX ?: 0f, 0.0001f)
+        assertEquals(1.0f, reloadedConfig?.panY ?: 0f, 0.0001f)
+        assertEquals(0xFF112233L, reloadedConfig?.edgeTopColorArgb)
+
+        // Missing slideId or missing projectId returns null without mutating
+        assertNull(store.updateSlideFillConfig("p-fill", "nonexistent-slide", newConfig))
+        assertNull(store.updateSlideFillConfig("nonexistent-project", "s-fill", newConfig))
+    }
 }

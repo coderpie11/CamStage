@@ -30,8 +30,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.camstage.app.di.AppContainer
+import com.camstage.core.model.FillTransformMath
 import com.camstage.core.model.ThemeMode
 import com.camstage.feature.editor.EditorScreen
+import com.camstage.feature.editor.SlideFillEditorScreen
 import com.camstage.feature.projects.AddToProjectSheet
 import com.camstage.feature.projects.ProjectsScreen
 import com.camstage.feature.settings.SettingsScreen
@@ -42,9 +44,13 @@ object CamStageRoutes {
     const val PROJECTS = "projects"
     const val SETTINGS = "settings"
     const val EDITOR = "editor/{projectId}"
+    const val FILL_EDITOR_QUEUE = "fill_editor_queue/{projectId}"
+    const val FILL_EDITOR_SLIDE = "fill_editor_slide/{projectId}/{slideId}"
     const val STAGE = "stage/{projectId}"
 
     fun editor(projectId: String): String = "editor/$projectId"
+    fun fillEditorQueue(projectId: String): String = "fill_editor_queue/$projectId"
+    fun fillEditorSlide(projectId: String, slideId: String): String = "fill_editor_slide/$projectId/$slideId"
     fun stage(projectId: String): String = "stage/$projectId"
 }
 
@@ -166,9 +172,52 @@ fun CamStageAppShell(
                     repository = appContainer.projectVaultRepository,
                     mediaImporter = appContainer.nonDestructiveMediaImporter,
                     onBack = { navController.popBackStack() },
-                    onOpenStage = { id ->
-                        navController.navigate(CamStageRoutes.stage(id))
+                    onEditSlideFill = { slideId ->
+                        navController.navigate(CamStageRoutes.fillEditorSlide(projectId, slideId))
                     },
+                    onConfigureUnresolvedSlides = {
+                        navController.navigate(CamStageRoutes.fillEditorQueue(projectId))
+                    },
+                    onOpenStage = { id ->
+                        scope.launch {
+                            val doc = appContainer.projectVaultRepository.getProject(id)
+                            if (doc != null && FillTransformMath.hasUnresolvedSlides(doc.slides)) {
+                                navController.navigate(CamStageRoutes.fillEditorQueue(id))
+                            } else {
+                                navController.navigate(CamStageRoutes.stage(id))
+                            }
+                        }
+                    },
+                )
+            }
+            composable(
+                route = CamStageRoutes.FILL_EDITOR_QUEUE,
+                arguments = listOf(navArgument("projectId") { type = NavType.StringType }),
+            ) { backStackEntry ->
+                val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
+                SlideFillEditorScreen(
+                    projectId = projectId,
+                    initialSlideId = null,
+                    queueUnresolvedOnly = true,
+                    repository = appContainer.projectVaultRepository,
+                    onDone = { navController.popBackStack() },
+                )
+            }
+            composable(
+                route = CamStageRoutes.FILL_EDITOR_SLIDE,
+                arguments = listOf(
+                    navArgument("projectId") { type = NavType.StringType },
+                    navArgument("slideId") { type = NavType.StringType },
+                ),
+            ) { backStackEntry ->
+                val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
+                val slideId = backStackEntry.arguments?.getString("slideId")
+                SlideFillEditorScreen(
+                    projectId = projectId,
+                    initialSlideId = slideId,
+                    queueUnresolvedOnly = false,
+                    repository = appContainer.projectVaultRepository,
+                    onDone = { navController.popBackStack() },
                 )
             }
             composable(
@@ -190,13 +239,18 @@ fun CamStageAppShell(
                 scope.launch {
                     isShareImporting = true
                     try {
-                        appContainer.nonDestructiveMediaImporter.importUris(
+                        val result = appContainer.nonDestructiveMediaImporter.importUris(
                             projectId = projectId,
                             uris = pendingSharedUris,
                         )
                         onClearSharedUris()
                         navController.navigate(CamStageRoutes.editor(projectId)) {
                             launchSingleTop = true
+                        }
+                        if (FillTransformMath.hasUnresolvedSlides(result.importedSlides)) {
+                            navController.navigate(CamStageRoutes.fillEditorQueue(projectId)) {
+                                launchSingleTop = true
+                            }
                         }
                     } finally {
                         isShareImporting = false
@@ -208,13 +262,18 @@ fun CamStageAppShell(
                     isShareImporting = true
                     try {
                         val created = appContainer.projectVaultRepository.createProject(name, aspectRatio)
-                        appContainer.nonDestructiveMediaImporter.importUris(
+                        val result = appContainer.nonDestructiveMediaImporter.importUris(
                             projectId = created.id,
                             uris = pendingSharedUris,
                         )
                         onClearSharedUris()
                         navController.navigate(CamStageRoutes.editor(created.id)) {
                             launchSingleTop = true
+                        }
+                        if (FillTransformMath.hasUnresolvedSlides(result.importedSlides)) {
+                            navController.navigate(CamStageRoutes.fillEditorQueue(created.id)) {
+                                launchSingleTop = true
+                            }
                         }
                     } finally {
                         isShareImporting = false

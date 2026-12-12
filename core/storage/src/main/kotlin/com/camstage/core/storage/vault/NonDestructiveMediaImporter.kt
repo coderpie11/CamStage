@@ -33,6 +33,7 @@ data class MediaImportResult(
 class NonDestructiveMediaImporter(
     context: Context,
     private val repository: ProjectVaultRepository,
+    private val edgeColorExtractor: SlideEdgeColorExtractor = SlideEdgeColorExtractor(context.applicationContext),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val appContext = context.applicationContext
@@ -100,6 +101,7 @@ class NonDestructiveMediaImporter(
         }
 
         val metadata = extractMetadata(destFile, mediaType)
+        val edgeColors = edgeColorExtractor.extract(destFile, mediaType)
         val needsFill = AspectRatioMatcher.needsFillConfiguration(
             mediaWidthPx = metadata.widthPx,
             mediaHeightPx = metadata.heightPx,
@@ -107,6 +109,10 @@ class NonDestructiveMediaImporter(
         )
         val fillConfig = SlideFillConfig(
             mode = if (needsFill) FillMode.UNRESOLVED else FillMode.MATCHED_FULL,
+            edgeTopColorArgb = edgeColors.topArgb,
+            edgeBottomColorArgb = edgeColors.bottomArgb,
+            edgeLeftColorArgb = edgeColors.leftArgb,
+            edgeRightColorArgb = edgeColors.rightArgb,
         )
 
         return SlideItem(
