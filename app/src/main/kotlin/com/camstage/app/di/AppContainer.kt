@@ -3,6 +3,11 @@ package com.camstage.app.di
 import android.content.Context
 import com.camstage.core.storage.preferences.DataStoreThemePreferencesRepository
 import com.camstage.core.storage.preferences.ThemePreferencesRepository
+import com.camstage.core.storage.vault.LocalProjectVaultRepository
+import com.camstage.core.storage.vault.NonDestructiveMediaImporter
+import com.camstage.core.storage.vault.ProjectVaultRepository
+import com.camstage.core.storage.vault.ProjectVaultStore
+import com.camstage.core.storage.vault.VaultPaths
 
 /**
  * Manual constructor dependency injection container for CamStage.
@@ -12,5 +17,20 @@ class AppContainer(context: Context) {
 
     val themePreferencesRepository: ThemePreferencesRepository by lazy {
         DataStoreThemePreferencesRepository(appContext)
+    }
+
+    private val projectVaultStore: ProjectVaultStore by lazy {
+        ProjectVaultStore(VaultPaths.projectsRoot(appContext.filesDir))
+    }
+
+    val projectVaultRepository: ProjectVaultRepository by lazy {
+        LocalProjectVaultRepository(projectVaultStore)
+    }
+
+    val nonDestructiveMediaImporter: NonDestructiveMediaImporter by lazy {
+        NonDestructiveMediaImporter(
+            context = appContext,
+            repository = projectVaultRepository,
+        )
     }
 }

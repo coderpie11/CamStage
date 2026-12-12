@@ -13,17 +13,27 @@ enum class AspectRatioPreset(
     val widthRatio: Int,
     val heightRatio: Int,
     val displayLabel: String,
+    val shortBadge: String,
 ) {
-    PORTRAIT_9_16(9, 16, "9:16 Vertical"),
-    LANDSCAPE_16_9(16, 9, "16:9 Horizontal"),
+    PORTRAIT_9_16(9, 16, "9:16 Vertical", "9:16"),
+    LANDSCAPE_16_9(16, 9, "16:9 Horizontal", "16:9"),
+}
+
+@Serializable
+enum class MediaType(val badgeLabel: String) {
+    IMAGE("IMG"),
+    GIF("GIF"),
+    VIDEO("VID"),
 }
 
 @Serializable
 enum class FillMode {
-    AUTO_EDGE_COLOR_EXTEND,
+    MATCHED_FULL,
+    UNRESOLVED,
+    AUTO_EDGE_EXTEND,
     BLURRED_BACKGROUND,
     SOLID_COLOR,
-    PINCH_ZOOM_PAN,
+    ZOOM_PAN_FILL,
 }
 
 @Serializable
@@ -72,32 +82,51 @@ enum class RecordingQuality(
 }
 
 @Serializable
-enum class SlideMediaType {
-    IMAGE,
-    GIF,
-    VIDEO,
-}
-
-@Serializable
 data class SlideFillConfig(
-    val mode: FillMode = FillMode.AUTO_EDGE_COLOR_EXTEND,
-    val backgroundColorArgb: Long = 0xFF0F172A,
-    val scale: Float = 1.0f,
-    val offsetX: Float = 0.0f,
-    val offsetY: Float = 0.0f,
-    val configured: Boolean = false,
+    val mode: FillMode = FillMode.UNRESOLVED,
+    val solidColorArgb: Long = 0xFF000000,
+    val zoomScale: Float = 1f,
+    val panX: Float = 0f,
+    val panY: Float = 0f,
 )
 
 @Serializable
 data class SlideItem(
     val id: String,
-    val orderIndex: Int,
-    val mediaFileName: String,
-    val mediaType: SlideMediaType,
-    val width: Int = 0,
-    val height: Int = 0,
-    val overlayFileName: String? = null,
-    val fillConfig: SlideFillConfig = SlideFillConfig(),
+    val mediaType: MediaType,
+    val relativeMediaPath: String,
+    val originalFileName: String,
+    val widthPx: Int,
+    val heightPx: Int,
+    val durationMs: Long = 0L,
+    val fillConfig: SlideFillConfig,
+    val hasSavedOverlay: Boolean = false,
+    val overlayRelativePath: String? = null,
+)
+
+@Serializable
+data class RecordingItem(
+    val id: String,
+    val fileName: String,
+    val relativePath: String,
+    val createdAtEpochMs: Long,
+    val durationMs: Long,
+    val widthPx: Int,
+    val heightPx: Int,
+    val fps: Int,
+    val sizeBytes: Long,
+)
+
+@Serializable
+data class ProjectDocument(
+    val id: String,
+    val name: String,
+    val aspectRatio: AspectRatioPreset,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long,
+    val slides: List<SlideItem> = emptyList(),
+    val recordings: List<RecordingItem> = emptyList(),
+    val lockedTransition: TransitionType? = null,
 )
 
 @Serializable
@@ -107,6 +136,20 @@ data class ProjectSummary(
     val aspectRatio: AspectRatioPreset,
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
-    val slides: List<SlideItem> = emptyList(),
+    val slideCount: Int = 0,
+    val unresolvedFillCount: Int = 0,
+    val recordingCount: Int = 0,
     val lockedTransition: TransitionType? = null,
+)
+
+fun ProjectDocument.toSummary(): ProjectSummary = ProjectSummary(
+    id = id,
+    name = name,
+    aspectRatio = aspectRatio,
+    createdAtEpochMs = createdAtEpochMs,
+    updatedAtEpochMs = updatedAtEpochMs,
+    slideCount = slides.size,
+    unresolvedFillCount = slides.count { it.fillConfig.mode == FillMode.UNRESOLVED },
+    recordingCount = recordings.size,
+    lockedTransition = lockedTransition,
 )

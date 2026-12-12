@@ -31,10 +31,10 @@ class ModelSerializationTest {
     }
 
     @Test
-    fun `project summary round-trips cleanly through kotlinx serialization`() {
-        val original = ProjectSummary(
+    fun `project document round-trips cleanly through kotlinx serialization`() {
+        val original = ProjectDocument(
             id = "proj-001",
-            name = "Phase 1 Demo Deck",
+            name = "Phase 2 Demo Deck",
             aspectRatio = AspectRatioPreset.PORTRAIT_9_16,
             createdAtEpochMs = 1_700_000_000_000L,
             updatedAtEpochMs = 1_700_000_123_456L,
@@ -42,41 +42,60 @@ class ModelSerializationTest {
             slides = listOf(
                 SlideItem(
                     id = "slide-0",
-                    orderIndex = 0,
-                    mediaFileName = "00_intro.png",
-                    mediaType = SlideMediaType.IMAGE,
-                    width = 1080,
-                    height = 1920,
-                    overlayFileName = "slide-0.png",
+                    mediaType = MediaType.IMAGE,
+                    relativeMediaPath = "media/slide-0.png",
+                    originalFileName = "intro.png",
+                    widthPx = 1080,
+                    heightPx = 1920,
+                    durationMs = 0L,
                     fillConfig = SlideFillConfig(
-                        mode = FillMode.BLURRED_BACKGROUND,
-                        backgroundColorArgb = 0xFF111318,
-                        scale = 1.25f,
-                        offsetX = 0.05f,
-                        offsetY = -0.02f,
-                        configured = true,
+                        mode = FillMode.MATCHED_FULL,
+                        solidColorArgb = 0xFF111318,
+                        zoomScale = 1.0f,
+                        panX = 0f,
+                        panY = 0f,
                     ),
+                    hasSavedOverlay = true,
+                    overlayRelativePath = "overlays/slide-0.png",
                 ),
                 SlideItem(
                     id = "slide-1",
-                    orderIndex = 1,
-                    mediaFileName = "01_clip.mp4",
-                    mediaType = SlideMediaType.VIDEO,
-                    width = 1920,
-                    height = 1080,
+                    mediaType = MediaType.VIDEO,
+                    relativeMediaPath = "media/slide-1.mp4",
+                    originalFileName = "demo_clip.mp4",
+                    widthPx = 1920,
+                    heightPx = 1080,
+                    durationMs = 14_500L,
                     fillConfig = SlideFillConfig(
-                        mode = FillMode.AUTO_EDGE_COLOR_EXTEND,
-                        configured = true,
+                        mode = FillMode.UNRESOLVED,
                     ),
+                ),
+            ),
+            recordings = listOf(
+                RecordingItem(
+                    id = "rec-0",
+                    fileName = "take_01.mp4",
+                    relativePath = "recordings/take_01.mp4",
+                    createdAtEpochMs = 1_700_000_200_000L,
+                    durationMs = 32_100L,
+                    widthPx = 1080,
+                    heightPx = 1920,
+                    fps = 30,
+                    sizeBytes = 12_400_512L,
                 ),
             ),
         )
 
-        val encoded = json.encodeToString(ProjectSummary.serializer(), original)
-        val decoded = json.decodeFromString(ProjectSummary.serializer(), encoded)
+        val encoded = json.encodeToString(ProjectDocument.serializer(), original)
+        val decoded = json.decodeFromString(ProjectDocument.serializer(), encoded)
 
         assertEquals(original, decoded)
         assertTrue(encoded.contains("MORPH_BLUR_DISSOLVE"))
+
+        val summary = decoded.toSummary()
+        assertEquals(2, summary.slideCount)
+        assertEquals(1, summary.unresolvedFillCount)
+        assertEquals(1, summary.recordingCount)
     }
 
     @Test

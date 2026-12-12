@@ -21,7 +21,7 @@
   - 4-color Material 3 Light/Dark theme + DataStore persistence + working Settings Sun/Moon toggle
   - Verification: `.\gradlew.bat assembleDebug testDebugUnitTest`
 
-- [ ] **Phase 2 — Project Vault, Non-Destructive Media Intake & Sequence Editor**
+- [x] **Phase 2 — Project Vault, Non-Destructive Media Intake & Sequence Editor**
   - `ProjectVaultRepository` (`filesDir/Projects/<projectId>/` with `project.json`, `media/`, `overlays/`, `recordings/`)
   - Create / Rename / Delete projects with mandatory `9:16` or `16:9` aspect ratio
   - In-app multi-media picker + Gallery Share Sheet (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`)
@@ -74,4 +74,11 @@
   - Implemented `:core:model` `@Serializable` models + 3 JUnit tests (`ModelSerializationTest`: 3 passed, 0 failed, 0 skipped).
   - Implemented `:core:theme` 4-color Material 3 Light/Dark palette (`CamStageTheme`), `:core:storage` `DataStoreThemePreferencesRepository`, `:feature:settings` working Sun/Moon toggle, and `:app` manual `AppContainer` DI + bottom navigation.
   - Verified `.\gradlew.bat --version` (Gradle 8.13, Temurin JDK 17.0.21.1) and `.\gradlew.bat assembleDebug testDebugUnitTest` (`BUILD SUCCESSFUL`, 0 failures).
+- **Phase 2 (2026-12-12):** Completed local project vault, non-destructive media intake, and `0, 1, 2...` sequence editor:
+  - Added Coil `2.7.0` (`coil-compose`, `coil-gif`, `coil-video`) in `gradle/libs.versions.toml` (zero networking/KSP/kapt).
+  - Expanded `:core:model` (`MediaType`, `FillMode`, `SlideFillConfig`, `SlideItem`, `RecordingItem`, `ProjectDocument`, `ProjectSummary.toSummary()`, `SlideArrayOps`, `AspectRatioMatcher`) with 11 passing JUnit tests (`ModelSerializationTest` 3, `SlideArrayOpsTest` 4, `AspectRatioMatcherTest` 4).
+  - Implemented `:core:storage` vault (`VaultPaths`, `ProjectVaultStore` atomic `.tmp` + rename JSON persistence, `LocalProjectVaultRepository`, `NonDestructiveMediaImporter` bit-for-bit copy + EXIF/video rotation metadata) with 5 passing JUnit tests (`ProjectVaultStoreTest`).
+  - Built `:feature:projects` (`ProjectsScreen` with Projects/Recordings segmented switch, Create/Rename/Delete dialogs, unresolved-fill badge; `AddToProjectSheet` for external share intake) and `:feature:editor` (`EditorScreen` with `OpenMultipleDocuments` picker, offline Coil thumbnails, drag-and-drop + Move Up/Down reordering, `"Fill Required"` status chips).
+  - Wired `:app` (`AppContainer`, `MainActivity` `ACTION_SEND`/`ACTION_SEND_MULTIPLE` handling, `AndroidManifest.xml` `singleTop` + share filters with zero `INTERNET` permission, `CamStageNavHost` routing).
+  - Verified `.\gradlew.bat assembleDebug testDebugUnitTest` (`BUILD SUCCESSFUL in 2m 38s`, 16 unit tests passed, 0 failed, 0 skipped).
   - Awaiting user confirmation before `git commit`.
