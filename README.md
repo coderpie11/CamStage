@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/assets/camstage-logo.png" width="140" alt="CamStage lens"></p>
+<p align="center"><img src="docs/assets/camstage-logo.png" width="220" alt="CamStage lens"></p>
 <h1 align="center">CamStage</h1>
 <p align="center"><strong>Present, draw and record on Android phones, tablets and foldables.</strong><br>100% offline · Zero AI · Dual-surface OpenGL ES 3.0 recording</p>
 
