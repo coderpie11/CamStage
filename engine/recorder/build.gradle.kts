@@ -23,6 +23,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.kotlinx.coroutines.core)
     implementation(project(":core:model"))
     implementation(project(":engine:renderer"))
     implementation(project(":engine:audio"))

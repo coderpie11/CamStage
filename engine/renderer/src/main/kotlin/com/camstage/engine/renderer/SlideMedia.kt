@@ -8,6 +8,8 @@ import android.opengl.GLES30.*
 import android.opengl.GLUtils
 import android.os.Handler
 import android.view.Surface
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
@@ -19,7 +21,8 @@ import com.camstage.core.model.*
 import java.io.File
 
 internal class SlideMedia(val item: SlideItem, file: File, context: Context, private val handler: Handler,
-    processor: () -> AudioProcessor, muted: Boolean,
+    processor: () -> AudioProcessor, muted: Boolean, voice: Boolean,
+    private val flushClip: () -> Unit,
     private val playback: (Boolean) -> Unit,
     private val invalidate: () -> Unit) {
     private val tex = texture()
@@ -40,6 +43,20 @@ internal class SlideMedia(val item: SlideItem, file: File, context: Context, pri
         private set
     val isAnimated get() = gif != null || webp != null
     val playing get() = player?.isPlaying == true
+    private fun attributes(voice: Boolean) = if (voice) AudioAttributes.Builder()
+        .setUsage(C.USAGE_VOICE_COMMUNICATION)
+        .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+        .build() else AudioAttributes.DEFAULT
+
+    fun setVoiceRouting(voice: Boolean) { player?.setAudioAttributes(attributes(voice), false) }
+
+    // Flush the AudioTrack's decoder lookahead too, so after a tap reset both
+    // speaker and digital PCM restart at the visible playhead.
+    fun refreshClipAudio() {
+        val p = player ?: return
+        if (p.isPlaying) seek(p.currentPosition) else flushClip()
+    }
+
     fun setMuted(value: Boolean) { player?.volume = if (value) 0f else 1f }
     fun state(): VideoPlaybackState {
         val p = player ?: return VideoPlaybackState()
@@ -53,6 +70,7 @@ internal class SlideMedia(val item: SlideItem, file: File, context: Context, pri
         val end = state().durationMs
         if (end <= 0) return
         // Keep an actual decodable frame at the endpoint, including while paused.
+        flushClip()
         p.seekTo(clampSeekPosition(position, end - 1))
     }
 
@@ -62,7 +80,10 @@ internal class SlideMedia(val item: SlideItem, file: File, context: Context, pri
             if (playbackState == Player.STATE_ENDED) {
                 seekTo(0)
                 play()
-            } else if (playWhenReady) pause() else play()
+            } else if (playWhenReady) pause() else {
+                seek(currentPosition)
+                play()
+            }
         }
     }
     val color get() = video?.color ?: tex
@@ -92,16 +113,18 @@ void main(){color=texture(src,(transform*vec4(uv.x,1.-uv.y,0,1)).xy);}
                     it.setOnFrameAvailableListener({ if (!closed) { dirty=true; invalidate() } },handler)
                 }
                 surface = Surface(stream)
+                val tap = processor()
                 val factory = object : DefaultRenderersFactory(context) {
                     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean,
                                                 enableAudioTrackPlaybackParams: Boolean) =
                         DefaultAudioSink.Builder(context)
                             .setEnableFloatOutput(false)
                             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                            .setAudioProcessors(arrayOf(processor()))
+                            .setAudioProcessors(arrayOf(tap))
                             .build()
                 }
-                player = ExoPlayer.Builder(context, factory).setLooper(handler.looper).build().apply {
+                player = ExoPlayer.Builder(context, factory).setLooper(handler.looper)
+                    .setAudioAttributes(attributes(voice), false).build().apply {
                     volume = if (muted) 0f else 1f
                     playWhenReady = false
                     repeatMode = Player.REPEAT_MODE_OFF

@@ -64,8 +64,8 @@ internal class CameraPass {
 
     fun render(feed: FrontCameraSource.Feed, config: CameraOverlayConfig, master: StageCompositeFbo,
                blur: Program, temp: StageCompositeFbo, background: StageCompositeFbo,
-               fade: Float, hasSlide: Boolean, time: Long) {
-        if (!config.enabled || !feed.update()) return
+               fade: Float, hasSlide: Boolean, time: Long): Boolean {
+        if (!config.enabled || !feed.update()) return false
         val useBlur = hasSlide && fade > 0 && config.fullScreenBackground == FullScreenCameraBackground.BLURRED_CURRENT_SLIDE
         if (useBlur) {
             blur.use()
@@ -89,16 +89,17 @@ internal class CameraPass {
         val ratio = feed.size.width.toFloat() / feed.size.height
         val aspect = if (swapped) 1f / ratio else ratio
         val circle = CameraLayoutMath.pixels(config, master.width, master.height)
-        val box = config.polygonSides == 4
-        val hw = if (box) master.width * config.boxWidthFraction / 2 else circle.radius
-        val hh = if (box) master.height * config.boxHeightFraction / 2 else circle.radius
+        val box = if (config.polygonSides == 4) CameraLayoutMath.stageViewportRect(
+            config, master.width.toFloat(), master.height.toFloat()) else null
+        val hw = box?.halfWidth ?: circle.radius
+        val hh = box?.halfHeight ?: circle.radius
         val target = if (feed.rotation % 2 == 0) hw/hh else hh/hw
         glUniform2f(shader.loc("crop"), minOf(1f, target/aspect), minOf(1f, aspect/target))
         glUniform2f(shader.loc("halfSize"), hw, hh)
         glUniform1i(shader.loc("sides"), config.polygonSides)
         glUniform1f(shader.loc("flip"), if (config.rotationDegrees == 180f) -1f else 1f)
         glUniform1i(shader.loc("rotation"), feed.rotation)
-        glUniform2f(shader.loc("center"), circle.x, master.height - circle.y)
+        glUniform2f(shader.loc("center"), box?.x ?: circle.x, master.height - (box?.y ?: circle.y))
         glUniform1f(shader.loc("radius"), circle.radius)
         glUniform1f(shader.loc("thickness"), minOf(hw, hh) * config.borderWidthFraction)
         glUniform1f(shader.loc("phase"), (((time-epoch)*1e-9*config.rgbSpeed)%1).toFloat())
@@ -116,6 +117,7 @@ internal class CameraPass {
         glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
         shader.draw()
         glDisable(GL_BLEND)
+        return true
     }
     fun release() = shader.release()
 }

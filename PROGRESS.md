@@ -52,13 +52,14 @@
   - `AudioRecord` (`AcousticEchoCanceler`) + custom `Media3` `AudioProcessor` PCM tap
   - Lock-free PCM mixer + independent Mic/Clip mute + Speaker Mute toggle + mixing/clamping unit tests
 
-- [x] **Phase 7.5 — Pro Drawing Studio and camera handle sync** *(Code complete, Moto G57 Power test pending)*
+- [x] **Phase 7.5 — Pro Drawing Studio and camera handle sync** *(Drawing features device passed, handle lag carried to Phase 8)*
   - Shapes, measured multiline text, single and group movement, and synchronized camera handles.
 
-- [ ] **Phase 8 — Hardware `MediaCodec` Recorder, True Pause/Resume & MP4 Export** *(Physical USB Test: Moto G57 Power)*
+- [x] **Phase 8 — Hardware `MediaCodec` Recorder, True Pause/Resume & MP4 Export** *(USB Test #5 passed core recording on Moto G57 Power. Follow-up device checks pending.)*
   - H.264 + AAC `MediaCodec` + `MediaMuxer` (`720p`/`1080p`, `30`/`60fps`)
   - Mid-recording orientation lock, 3-second Start/Resume countdown
-  - PTS pause-offset stitching math + unit tests + 1-tap `MediaStore` MP4 export
+  - PTS pause-offset stitching math + unit tests + automatic Gallery publication on Stop
+  - Preview-only GL camera grips, single-source digital audio and private resumable recording drafts
 
 - [ ] **Phase 9 — Full Stage Integration, Settings Controls & Edge-Case Polish** *(Physical USB Test: Moto G57 Power)*
   - End-to-end wiring of Settings preferences (quality, transitions, navigation toggles, camera border defaults)
@@ -136,10 +137,21 @@
 - The camera dots read the same local configuration sent to the renderer on each drag event. The session starts from saved preferences and ignores later emissions during manipulation. Gesture completion or cancellation saves the final configuration. Eight 44 dp targets prioritize corners, then edge midpoints, then the camera body.
 - The Shapes picker offers Circle, Triangle, Rectangle, Pentagon and Hexagon. Circles retain a physical diameter across stage orientations. Text uses measured multiline bounds, three sizes and the drawing palette. Oversized text scales to fit the stage.
 - Select drags the topmost hit object. Drag from empty space to select intersecting bounds. Drag inside the highlighted group to translate it as a unit. Deselect by tapping outside, switching tools or using Deselect. Each drag produces one undo step.
-- The Layer 2 texture includes shapes and text behind the camera and in Gallery downloads. Selection frames, input dialog, tooltips and camera dots stay in Compose. Drawings remain session-only.
-- Moto G57 Power testing pending. Check all eight handles during rapid drag and resize, persistence on release, shape and multiline text placement, group movement near edges, undo/redo and erasing after movement. Check both orientations, camera overlap and PNG exports without controls.
+- The Layer 2 texture includes shapes and text behind the camera and in Gallery downloads. Selection frames, input dialog and tooltips stay in Compose. Phase 8 moved camera dots to the GL preview. Drawings remain session-only.
+- **Device passed** for Phase 7.5 drawing on Moto G57 Power per user confirmation. Shapes, text, single and marquee moves, object erasing, undo/redo and Gallery PNG downloads passed. The eight camera dots still lagged and were carried into Phase 8 Part A.
 
-## Cumulative Progress & Gap Audit (Phases 1–7.5)
+## Phase 8 handoff (2026-12-13)
+
+- USB Test #5 on Moto G57 Power passed countdown, orientation lock, three-layer MP4 output without HUD, manual pause/resume, Gallery export and 720p/1080p at 30/60 fps. The user reported camera handle drift and continuous clip echo with the mic muted.
+- The renderer reads one atomic camera snapshot per frame. Eight instanced GL quads draw only on the preview window after the composite blit when the four-sided camera is visible, unlocked and outside Draw Mode. The MP4 and PNG paths exclude the dots. The pointer surface shares the preview bounds, including the transport offset. Circular 44 dp hit radii prioritize corners, edge midpoints, then body. Preset animations remain enabled.
+- A video slide owns one player and one digital tap. Conversion averages all channels and carries linear interpolation phase between buffers. Interval replacement discards old PCM on seek, pause, slide change or recording restart. The mixer drains once and zero-fills underruns. Muting the mic sets its gain to zero. Recording with a live mic uses voice-communication playback attributes and the configured platform AEC path. Speaker mute remains independent.
+- The recorder submits 960-sample mono blocks every 20 ms at 48 kHz. It tracks pause-adjusted time in whole slots, fills missing slots with silence and rejects overlaps. The hardware AVC and AAC codecs drain before finalization. Both EGL windows use the same Layers 1–3 composite.
+- AppContainer injects a private draft repository and a shared serial recording worker. Finalized MP4 segments and atomic draft.json live in filesDir/Projects/<projectId>/recording_draft/. Leaving Stage, backgrounding or locking finalizes a draft. Returning or tapping Record offers Continue, Save Old to Gallery & Start New, Delete Old & Start New or Not Now. Continue restores quality, elapsed time and a valid slide index.
+- Stop publishes one MP4 to Movies/CamStage via a pending MediaStore row and clears session ink on success. Single segments transfer directly. Multiple segments stream into the destination with independent cumulative track offsets, preserved sync flags and no re-encoding. Failed exports keep the draft.
+- To limit losses during abrupt process death, the writer checkpoints at a video keyframe after about five seconds, waiting for the corresponding AAC boundary. A forced kill cannot finalize the open segment. Only the last published draft manifest is recoverable. A kill before the first checkpoint may leave no resumable draft.
+- Android 15 emulator verification used generated AVC and AAC from two sessions (7.1 s and 3.2 s), three private segments and a manifest reload between sessions. The joined MP4 preserved all 103 video and 482 audio samples in strict timestamp order, retained 12 video sync flags and decoded all 103 frames. At the first checkpoint, video ended at 5.000 s and audio at 5.013 s. Both handle shaders passed standalone GLSL validation. This test exercised the container and draft code with emulator codecs. Production still requires hardware AVC.
+
+## Cumulative Progress & Gap Audit (Phases 1–8)
 
 ### 1. Completed Deliverables per Phase
 - **Phase 1 — Foundation, Docs, Multi-Module Scaffold & Theme System:**
@@ -196,14 +208,22 @@
   - [x] Shared camera gesture state and expanded handle targets.
   - [x] Shape picker, text dialog, marquee and single-object moves, grouped undo and eraser support.
 
-### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–7.5)
-- Phases 1–3 have no recorded gaps. Phases 4–7 passed physical verification.
-- Phase 7.5 awaits its Moto G57 Power test. Camera handle timing, gestures, visual layering and PNG results still need physical verification. Phase 8 connects the encoder, verifies recorded A/V sync and clears session ink on stop.
+- **Phase 8 — Camera timing and recording**
+  - [x] Direct camera snapshots and shared viewport geometry.
+  - [x] Dual EGL output, H.264 and AAC encoder pipeline, pause stitching, muxing and Gallery publication.
+  - [x] Persistent recording quality, countdown, timer, orientation lock and recording controls.
+  - [x] Preview-only GL handles, 44 dp hit radii, isolated clip PCM, whole AAC input blocks and resumable project drafts with lossless MP4 stitching.
+
+### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–8)
+- Phases 1–3 have no recorded gaps. Phases 4–7 passed their physical checks and Phase 7.5 drawing passed.
+- USB Test #5 passed the original Phase 8 recording controls and modes. Retest the preview handles, MP4 and PNG exclusions, digital echo with the mic muted, hardware AEC, A/V sync and draft lifecycle on Moto G57 Power. Include lock, background, exit, restart, both replacement choices and a long recording. The reported echo has not been reproduced or confirmed resolved on that device.
+- Abrupt process death can lose the current unfinalized interval. Normal lifecycle exits request finalization immediately.
 
 ### 3. Exact Total JUnit Test Count & Build Status
-- **83 of 83 JUnit tests passed** with 0 failures, 0 errors and 0 skipped.
-  - `:core:model` passed 67 tests including 5 new drawing studio tests.
-  - `:core:storage` passed 6 vault tests.
-  - `:engine:audio` passed 10 tests covering Media3 startup polling, supported formats, buffer boundaries, mute, reset, flush, queue wrap, downmix and resampling.
-- **Build gate** `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain` — BUILD SUCCESSFUL in 50s, 347 actionable tasks (35 executed, 312 up-to-date).
-- Packaged APK inspection with aapt confirmed CAMERA and RECORD_AUDIO as the only Android platform permissions, plus the app-private receiver permission. No INTERNET permission.
+- **107 of 107 JUnit tests passed** with 0 failures, 0 errors and 0 skipped.
+  - `:core:model` passed 77 tests.
+  - `:core:storage` passed 8 tests.
+  - `:engine:audio` passed 14 tests.
+  - `:engine:recorder` passed 8 tests.
+- **Build gate** `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain` — BUILD SUCCESSFUL in 45s, 350 actionable tasks (30 executed, 320 up-to-date).
+- Packaged APK inspection with aapt confirmed CAMERA and RECORD_AUDIO as the only Android platform permissions, plus the app-private receiver permission. No INTERNET permission. The source scan found no MediaProjection, FLAG_SECURE, Compose imports in engines or Android imports in the pure model.

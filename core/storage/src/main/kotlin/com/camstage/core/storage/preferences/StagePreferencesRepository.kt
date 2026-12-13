@@ -20,13 +20,20 @@ class StagePreferencesRepository(context: Context) {
     suspend fun audio(config: AudioMixerConfig) {
         store.edit { it[audioKey] = json.encodeToString(AudioMixerConfig.serializer(), config) }
     }
+    private val recordingKey = stringPreferencesKey("stage.recording")
+    suspend fun recording(config: RecordingConfig) {
+        store.edit { it[recordingKey] = json.encodeToString(RecordingConfig.serializer(), config) }
+    }
     val preferences = store.data.map { p -> StagePreferences(
         TransitionType.entries.find { it.name == p[style] } ?: StagePreferences().selectedTransition,
         p[edges] ?: true, p[keys] ?: true,
         p[cameraKey]?.let { raw -> runCatching { json.decodeFromString(CameraOverlayConfig.serializer(), raw) }.getOrNull()?.let(CameraLayoutMath::normalized) }
             ?: CameraOverlayConfig(),
         p[audioKey]?.let { raw -> runCatching { json.decodeFromString(AudioMixerConfig.serializer(), raw) }.getOrNull() }
-            ?: AudioMixerConfig())
+            ?: AudioMixerConfig(),
+        p[recordingKey]?.let { raw ->
+            runCatching { json.decodeFromString(RecordingConfig.serializer(), raw) }.getOrNull()
+        } ?: RecordingConfig())
     }
     suspend fun transition(value: TransitionType) { store.edit { it[style] = value.name } }
     suspend fun edgeTap(value: Boolean) { store.edit { it[edges] = value } }

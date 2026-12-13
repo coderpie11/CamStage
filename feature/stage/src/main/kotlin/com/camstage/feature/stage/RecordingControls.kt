@@ -1,0 +1,228 @@
+package com.camstage.feature.stage
+
+import android.content.pm.ActivityInfo
+import android.widget.Toast
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.camstage.core.model.*
+import com.camstage.core.model.RecordingState.*
+import com.camstage.core.theme.RecordingActiveRed
+import com.camstage.engine.recorder.StageVideoRecorder
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+internal class RecordingControls(val recorder: StageVideoRecorder) {
+    var countdown by mutableIntStateOf(0)
+    var running by mutableStateOf(false)
+    var foreground by mutableStateOf(false)
+    var checkDraft by mutableStateOf(false)
+    var startRequested by mutableStateOf(false)
+    var prompt by mutableStateOf<RecordingDraft?>(null)
+    var continuing by mutableStateOf<RecordingDraft?>(null)
+    var resolving by mutableStateOf(false)
+
+    fun cancel() {
+        continuing = null
+        startRequested = false
+        running = false
+        countdown = 0
+    }
+}
+
+@Composable
+internal fun rememberRecordingControls(recorder: StageVideoRecorder, ink: StageAnnotations,
+                                      aspect: AspectRatioPreset, config: RecordingConfig,
+                                      restoreSlide: (Int) -> Unit): RecordingControls {
+    val controls = remember(recorder) { RecordingControls(recorder) }
+    val status by recorder.status.collectAsState()
+    val activity = LocalActivity.current
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    LifecycleResumeEffect(controls) {
+        controls.foreground = true
+        controls.checkDraft = true
+        onPauseOrDispose {
+            controls.foreground = false
+            controls.cancel()
+            controls.prompt = null
+        }
+    }
+    LaunchedEffect(controls.foreground, controls.checkDraft, status.state, controls.resolving) {
+        if (!controls.foreground || !controls.checkDraft || controls.resolving || status.state != IDLE)
+            return@LaunchedEffect
+        try {
+            val draft = recorder.loadDraft()
+            controls.checkDraft = false
+            controls.prompt = draft
+            if (draft == null && controls.startRequested) controls.running = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            controls.checkDraft = false
+            Toast.makeText(context, e.message ?: "Cannot read recording draft", Toast.LENGTH_SHORT).show()
+        }
+        controls.startRequested = false
+    }
+    controls.prompt?.let { draft ->
+        DraftDialog(draft, dismiss = { controls.prompt = null }, resume = {
+            controls.prompt = null
+            restoreSlide(draft.lastSlideIndex)
+            controls.continuing = draft
+            controls.running = true
+        }, replace = { save ->
+            controls.prompt = null
+            controls.resolving = true
+            scope.launch {
+                try {
+                    recorder.resolveDraft(draft, save)
+                    if (save) Toast.makeText(context, "Previous recording saved to Gallery", Toast.LENGTH_SHORT).show()
+                    if (controls.foreground) {
+                        controls.checkDraft = false
+                        controls.running = true
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Toast.makeText(context, e.message ?: "Could not finish draft", Toast.LENGTH_SHORT).show()
+                    controls.checkDraft = true
+                } finally {
+                    controls.resolving = false
+                }
+            }
+        })
+    }
+    if (controls.running || status.state != IDLE) {
+        DisposableEffect(activity) {
+            val previous = activity?.requestedOrientation
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
+            onDispose { if (previous != null) activity.requestedOrientation = previous }
+        }
+    }
+    LaunchedEffect(controls.running) {
+        if (!controls.running) return@LaunchedEffect
+        val from = recorder.status.value.state
+        for (i in 3 downTo 1) {
+            controls.countdown = i
+            delay(1000)
+        }
+        if (controls.running && from == recorder.status.value.state) {
+            if (from == PAUSED) recorder.resumeRecording()
+            else if (from == IDLE) recorder.startRecording(aspect, config, controls.continuing)
+        }
+        controls.cancel()
+    }
+    LaunchedEffect(recorder) {
+        recorder.status.collect { result ->
+            if (result.state == IDLE && (result.lastSavedLabel != null || result.errorMessage != null)) {
+                controls.cancel()
+                if (result.errorMessage != null) controls.checkDraft = true
+                if (result.lastSavedLabel != null) ink.clearSessionAnnotations()
+                Toast.makeText(context, result.errorMessage ?: "Recording saved to Gallery", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    return controls
+}
+
+@Composable
+internal fun RecordingButtons(controls: RecordingControls) {
+    val recorder = controls.recorder
+    val status by recorder.status.collectAsState()
+    val idle = status.state == IDLE
+    val label = when {
+        controls.running -> "Cancel countdown"
+        idle -> "Start recording"
+        else -> "Stop and save recording"
+    }
+    StageIconButton(label, {
+        when {
+            controls.running -> controls.cancel()
+            idle -> {
+                controls.startRequested = true
+                controls.checkDraft = true
+            }
+            else -> recorder.stopRecording()
+        }
+    }, enabled = status.state != FINALIZING && !controls.resolving && !(idle && controls.checkDraft)) {
+        Icon(if (idle && !controls.running) Icons.Outlined.FiberManualRecord else Icons.Outlined.Stop,
+            label, tint = RecordingActiveRed, modifier = Modifier.size(32.dp))
+    }
+    if (!controls.running && (status.state == RECORDING || status.state == PAUSED)) {
+        val paused = status.state == PAUSED
+        val action = if (paused) "Resume recording" else "Pause recording"
+        StageIconButton(action, {
+            if (paused) controls.running = true else recorder.pauseRecording()
+        }) { Icon(if (paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause, action) }
+    }
+}
+
+@Composable
+internal fun BoxScope.RecordingOverlay(controls: RecordingControls, drawing: Boolean) {
+    val status by controls.recorder.status.collectAsState()
+    if (controls.resolving) {
+        CircularProgressIndicator(Modifier.align(Alignment.Center))
+    }
+    if (controls.countdown > 0) {
+        Text(controls.countdown.toString(), color = Color.White, style = MaterialTheme.typography.displayLarge,
+            modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = .72f),
+                MaterialTheme.shapes.extraLarge).padding(24.dp))
+    }
+    if (status.state != IDLE || (drawing && controls.running)) {
+        Surface(Modifier.align(Alignment.TopCenter).padding(top = 52.dp),
+            shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface.copy(alpha = .94f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val text = when (status.state) {
+                    RECORDING -> "REC " + formatDurationMs(status.elapsedMs)
+                    PAUSED -> "PAUSED " + formatDurationMs(status.elapsedMs)
+                    FINALIZING -> "Saving…"
+                    IDLE -> "Starting…"
+                }
+                Text(text, Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    color = if (status.state == RECORDING) RecordingActiveRed else MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.labelLarge)
+                if (drawing) RecordingButtons(controls)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DraftDialog(draft: RecordingDraft, dismiss: () -> Unit, resume: () -> Unit,
+                        replace: (save: Boolean) -> Unit) {
+    var choosingNew by remember(draft) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text("Unfinished Recording (" + formatDurationMs(draft.totalElapsedMs) + ")") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (choosingNew) {
+                    Text("Save the previous recording or permanently delete it before starting a new one.")
+                    Button({ replace(true) }, Modifier.fillMaxWidth()) { Text("Save Old to Gallery & Start New") }
+                    OutlinedButton({ replace(false) }, Modifier.fillMaxWidth()) {
+                        Text("Delete Old & Start New", color = MaterialTheme.colorScheme.error)
+                    }
+                } else {
+                    Text("${draft.config.resolutionPreset.shortEdge}p  ·  ${draft.config.targetFps} fps")
+                    Button(resume, Modifier.fillMaxWidth()) { Text("Continue Old Recording") }
+                    OutlinedButton({ choosingNew = true }, Modifier.fillMaxWidth()) { Text("Start New Recording") }
+                }
+            }
+        },
+        confirmButton = { TextButton(dismiss) { Text("Not Now") } },
+        dismissButton = { if (choosingNew) TextButton({ choosingNew = false }) { Text("Back") } },
+    )
+}

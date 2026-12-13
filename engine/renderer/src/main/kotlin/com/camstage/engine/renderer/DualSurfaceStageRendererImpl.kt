@@ -8,6 +8,10 @@ import android.view.Surface
 import com.camstage.core.model.*
 import java.io.File
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Called on the GL thread with the composite framebuffer bound. */
 fun interface StageLayer { fun render(width: Int, height: Int, timestampNs: Long) }
@@ -17,6 +21,7 @@ internal class StageGlThread : HandlerThread("CamStage GL")
 class DualSurfaceStageRendererImpl(
     private val context: Context,
     private val processor: () -> androidx.media3.common.audio.AudioProcessor,
+    private val flushClip: () -> Unit,
     private val clipPlaying: (Boolean) -> Unit,
     private val onError: (String) -> Unit,
 ) : DualSurfaceStageRenderer {
@@ -39,6 +44,13 @@ class DualSurfaceStageRendererImpl(
     private var outgoing: SlideMedia? = null
     private val video = kotlinx.coroutines.flow.MutableStateFlow(VideoPlaybackState())
     override val videoPlaybackState: kotlinx.coroutines.flow.StateFlow<VideoPlaybackState> = video
+    private var micLive = false
+    override fun setMicLive(live: Boolean) = post {
+        micLive = live
+        media?.setVoiceRouting(live && encoder != null)
+    }
+    override fun refreshClipAudio() = post { media?.refreshClipAudio() }
+
     private var clipMuted = false
     private var silentRecording = false
     private val silent get() = clipMuted || (silentRecording && encoder != null)
@@ -77,30 +89,51 @@ class DualSurfaceStageRendererImpl(
     private var camera: StageLayer? = null
     @Volatile private var closed=false
     private val front = FrontCameraSource(context, handler) { if (!closed) request() }
+    private var handles: CameraHandlesPass? = null
+    @Volatile private var drawing = false
+
+    override fun setDrawMode(drawing: Boolean) {
+        this.drawing = drawing
+        request()
+    }
+
     private var cameraPass: CameraPass? = null
-    private var config = CameraOverlayConfig()
-    private var fade = 0f
+    private data class CameraStyle(val config: CameraOverlayConfig, val fade: Float)
+    private val liveCamera = AtomicReference(CameraStyle(CameraOverlayConfig(), 0f))
+    private data class Capture(val clock: RecordingTimelineClock, val period: Long,
+                               val failure: (String) -> Unit, val rendered: (Long) -> Unit,
+                               var due: Long = 0L)
+    private var capture: Capture? = null
+    private val released = CountDownLatch(1)
 
     override fun bindCamera(owner: androidx.lifecycle.LifecycleOwner?, rotation: Int, unavailable: () -> Unit) {
         if (!closed) front.bind(owner, rotation, unavailable)
     }
 
-    override fun cameraStyle(config: CameraOverlayConfig, backgroundFade: Float) = post {
-        this.config = config
-        fade = backgroundFade
+    override fun cameraStyle(config: CameraOverlayConfig, backgroundFade: Float) {
+        liveCamera.set(CameraStyle(config, backgroundFade))
         request()
     }
     private var failed=false
     private fun guard(action: () -> Unit) {
         if (!closed && !failed) try { action() } catch (e: Exception) {
             failed=true
+            capture?.failure?.invoke("Stage rendering failed")
             main.post { onError(e.message ?: "Stage renderer failed") }
         }
     }
     private fun post(action: () -> Unit) { handler.post { guard(action) } }
     init { post { egl=EglCore(); fill=Program(FILL); blur=Program(BLUR); blend=Program(TRANSITION) } }
-    private val frame=Runnable { guard { render() } }
-    private fun request() { handler.removeCallbacks(frame); handler.post(frame) }
+    private val queued = AtomicBoolean()
+    private val tick = Runnable { request() }
+    private val frame = Runnable {
+        queued.set(false)
+        handler.removeCallbacks(tick)
+        guard { render() }
+    }
+    private fun request() {
+        if (!closed && queued.compareAndSet(false, true)) handler.post(frame)
+    }
     private fun output(old: Output?,surface:Surface?,w:Int,h:Int): Output? {
         old?.let { egl.destroy(it.window) }
         return surface?.takeIf { it.isValid && w>0 && h>0 }?.let {
@@ -116,10 +149,42 @@ class DualSurfaceStageRendererImpl(
         val done=CountDownLatch(1)
         if(handler.post { try { preview=output(preview,null,0,0) } finally { done.countDown() } }) done.await()
     }
-    override fun attachEncoderSurface(surface:Surface,width:Int,height:Int)=post {
-        encoder=output(encoder,surface,width,height); targetsReset(); media?.setMuted(silent); request()
+    // The recorder worker must not release the codec Surface until GL has destroyed its window.
+    private fun recordingCommand(block: () -> Unit) {
+        val task = FutureTask<Unit> { block() }
+        if (closed || !handler.post(task)) {
+            check(released.await(5, TimeUnit.SECONDS))
+            return
+        }
+        task.get(5, TimeUnit.SECONDS)
     }
-    override fun detachEncoderSurface()=post { encoder=output(encoder,null,0,0); targetsReset(); media?.setMuted(silent); request() }
+
+    override fun attachRecordingSurface(surface: Surface, width: Int, height: Int,
+        clock: RecordingTimelineClock, fps: Int, onFailure: (String) -> Unit,
+        onFrameRendered: (Long) -> Unit) = recordingCommand {
+        check(!failed && !closed && encoder == null)
+        encoder = checkNotNull(output(null, surface, width, height)) { "Cannot attach recording surface" }
+        capture = Capture(clock, 1_000_000_000L / fps, onFailure, onFrameRendered)
+        targetsReset()
+        targets()
+        media?.setVoiceRouting(micLive)
+        media?.refreshClipAudio()
+        media?.setMuted(silent)
+        request()
+    }
+
+    override fun detachRecordingSurface() = recordingCommand {
+        if (encoder != null) {
+            capture = null
+            encoder = output(encoder, null, 0, 0)
+            media?.setVoiceRouting(false)
+            media?.setMuted(silent)
+            request()
+        }
+    }
+
+    override fun requestRecordingFrame() = request()
+
     override fun setActiveTransition(transitionType:TransitionType)=post { transition=transitionType }
     override fun setAspectRatio(preset:AspectRatioPreset)=post {
         if(aspect!=preset){ aspect=preset; targetsReset(); request() }
@@ -181,6 +246,7 @@ class DualSurfaceStageRendererImpl(
     override fun showSlide(item:SlideItem,file:File,direction:Int,ink:AnnotationHistory)=post {
         displayed = null
         clipPlaying(false)
+        flushClip()
         video.value = VideoPlaybackState()
         annotations = ink
         targets()
@@ -195,7 +261,7 @@ class DualSurfaceStageRendererImpl(
         }
         media = null
         try {
-            media = SlideMedia(item, file, context, handler, processor, silent, { playing ->
+            media = SlideMedia(item, file, context, handler, processor, silent, micLive && encoder != null, flushClip, { playing ->
                 clipPlaying(playing)
                 request()
             }, ::request)
@@ -262,25 +328,47 @@ class DualSurfaceStageRendererImpl(
         drawInk(master)
         annotation?.render(master.width,master.height,time); master.bind()
         camera?.render(master.width,master.height,time)
-        front.feed?.let { feed ->
+        val (config, fade) = liveCamera.get()
+        val cameraDrawn = front.feed?.let { feed ->
             val pass = cameraPass ?: CameraPass().also { cameraPass = it }
             pass.render(feed, config, master, blur, horizontal!!, blurred!!, fade, slide != null, time)
         }
-        fun present(o:Output,record:Boolean):Boolean {
+        fun present(o:Output,ptsNs: Long? = null):Boolean {
             if(!EGL14.eglMakeCurrent(egl.display,o.window,o.window,EGL14.eglGetCurrentContext()))return false
             glBindFramebuffer(GL_READ_FRAMEBUFFER,master.id); glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0)
             glBlitFramebuffer(0,0,master.width,master.height,0,0,o.width,o.height,GL_COLOR_BUFFER_BIT,GL_LINEAR)
-            if(record) EGLExt.eglPresentationTimeANDROID(egl.display,o.window,time)
+            if (o === preview && ptsNs == null && cameraDrawn == true &&
+                config.polygonSides == 4 && !config.isLocked && !drawing) {
+                val pass = handles ?: CameraHandlesPass().also { handles = it }
+                pass.render(config, o.width, o.height, context.resources.displayMetrics.density)
+            }
+            if (ptsNs != null && !EGLExt.eglPresentationTimeANDROID(egl.display,o.window,ptsNs)) return false
             return EGL14.eglSwapBuffers(egl.display,o.window)
         }
-        preview?.let { if(!present(it,false))preview=output(it,null,0,0) }
-        encoder?.let { if(!present(it,true))encoder=output(it,null,0,0) }
+        preview?.let { if (!present(it)) preview = output(it,null,0,0) }
+        val session = capture
+        val window = encoder
+        if (session != null && window != null && time >= session.due) {
+            val us = session.clock.presentationTimeUs(RecordingTrack.VIDEO, time)
+            if (us != null) {
+                val pts = us * 1000
+                if (present(window, pts)) session.rendered(pts)
+                else {
+                    capture = null
+                    session.failure("Encoder surface swap failed")
+                }
+                session.due = if (time - session.due >= session.period) time + session.period
+                    else session.due + session.period
+            }
+        }
         egl.current()
-        handler.removeCallbacks(frame)
         val movingRing = front.feed != null && config.enabled && config.borderWidthFraction > 0 &&
             config.borderMode == CameraBorderMode.ANIMATED_RGB
-        if (p < 1 || media?.isAnimated == true || media?.playing == true || encoder != null || camera != null || movingRing)
-            handler.postDelayed(frame, 16)
+        val animate = p < 1 || media?.isAnimated == true || media?.playing == true || camera != null || movingRing
+        val now = System.nanoTime()
+        val next = capture?.takeUnless { it.clock.isPaused() }?.due
+        val delay = minOf(if (animate) time + 16_000_000L else Long.MAX_VALUE, next ?: Long.MAX_VALUE)
+        if (delay != Long.MAX_VALUE) handler.postDelayed(tick, ((delay - now + 999_999) / 1_000_000).coerceAtLeast(0))
     }
     override fun release() {
         if(closed)return
@@ -291,6 +379,7 @@ class DualSurfaceStageRendererImpl(
             try {
                 inkLayer?.release()
                 cameraPass?.release()
+                handles?.release()
                 outgoing?.release()
                 media?.release(); targetsReset()
                 if(::fill.isInitialized)fill.release()
@@ -298,7 +387,7 @@ class DualSurfaceStageRendererImpl(
                 if(::blend.isInitialized)blend.release()
                 preview?.let { egl.destroy(it.window) }; encoder?.let { egl.destroy(it.window) }
                 if(::egl.isInitialized)egl.release()
-            } finally { thread.quitSafely() }
+            } finally { released.countDown(); thread.quitSafely() }
         }
     }
 }

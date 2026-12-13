@@ -48,7 +48,47 @@ data class CameraOverlayConfig(
 
 data class CameraCircle(val x: Float, val y: Float, val radius: Float)
 
+/** Local to the aspect-locked SurfaceView. Letterboxing is outside this rectangle. */
+data class CameraBoxPixels(val x: Float, val y: Float, val halfWidth: Float, val halfHeight: Float) {
+    fun handleX(i: Int) = x + i * halfWidth
+    fun handleY(j: Int) = y + j * halfHeight
+
+    fun hit(px: Float, py: Float, grip: Float): Pair<Int,Int>? {
+        for (set in listOf(corners, edges)) {
+            val hit = set.filter { (i,j) ->
+                hypot(handleX(i) - px, handleY(j) - py) <= grip
+            }.minByOrNull { (i,j) -> hypot(handleX(i) - px, handleY(j) - py) }
+            if (hit != null) return hit
+        }
+        return null
+    }
+
+    companion object {
+        private val corners = listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1)
+        private val edges = listOf(0 to -1, 0 to 1, -1 to 0, 1 to 0)
+        val handles = corners + edges
+    }
+}
+
+/** The measured preview bounds, including any letterbox offset in the caller's coordinate space. */
+data class StageViewport(val width: Float, val height: Float, val left: Float = 0f, val top: Float = 0f) {
+    fun cameraHit(config: CameraOverlayConfig, x: Float, y: Float, grip: Float): Pair<Int, Int>? {
+        val px = x - left
+        val py = y - top
+        if (!config.enabled || config.isLocked || px !in 0f..width || py !in 0f..height) return null
+        if (config.polygonSides == 4) {
+            CameraLayoutMath.stageViewportRect(config, width, height).hit(px, py, grip)?.let { return it }
+        }
+        return if (CameraLayoutMath.isPointInsideCamera(px / width, py / height, config, width / height))
+            0 to 0 else null
+    }
+}
+
 object CameraLayoutMath {
+    fun stageViewportRect(c: CameraOverlayConfig, width: Float, height: Float) =
+        CameraBoxPixels(c.centerX * width, c.centerY * height,
+            c.boxWidthFraction * width / 2, c.boxHeightFraction * height / 2)
+
     val boxSizeRange = .16f..1f
 
     private fun clampAxis(center: Float, halfExtent: Float): Float =

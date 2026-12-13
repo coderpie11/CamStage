@@ -235,7 +235,7 @@ fun CamStageAppShell(
                 if (doc != null && preferences != null) StageScreen(doc, preferences, appContainer::downloadSlide,
                     { config -> scope.launch { appContainer.stagePreferences.camera(config) } },
                     { config -> scope.launch { appContainer.stagePreferences.audio(config) } },
-                    appContainer::createMixer, appContainer::createRenderer, { appContainer.projectVaultRepository.resolveProjectFile(projectId,it) },
+                    appContainer::createMixer, appContainer::createRenderer, appContainer::createRecorder, { appContainer.projectVaultRepository.resolveProjectFile(projectId,it) },
                     registerVolume, { navController.popBackStack() })
             }
         }

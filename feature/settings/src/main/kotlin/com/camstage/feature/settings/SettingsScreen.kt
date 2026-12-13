@@ -15,12 +15,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Animation
+
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.RadioButtonChecked
-import androidx.compose.material.icons.outlined.Swipe
-import androidx.compose.material.icons.outlined.Videocam
+
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -29,7 +27,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.*
@@ -39,7 +37,7 @@ import com.camstage.core.storage.preferences.StagePreferencesRepository
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+
 import androidx.compose.ui.unit.dp
 import com.camstage.core.model.ThemeMode
 
@@ -129,15 +127,28 @@ fun SettingsScreen(
                 }
             }
 
-            SettingsPlaceholderCard(
-                icon = Icons.Outlined.Videocam,
-                title = "Recording Quality",
-                subtitle = "1080p / 720p · 30 / 60 fps · Hardware H.264 + AAC",
-                phaseBadge = "Phase 8",
-            )
-
             val prefs by stageRepository.preferences.collectAsState(StagePreferences())
             val scope = rememberCoroutineScope()
+            var quality by remember { mutableStateOf<RecordingConfig?>(null) }
+            val preset = quality ?: prefs.recordingConfig
+            fun saveQuality(config: RecordingConfig) {
+                quality = config
+                scope.launch { stageRepository.recording(config) }
+            }
+            Text("Recording quality", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RecordingResolution.entries.forEach { resolution ->
+                    FilterChip(preset.resolutionPreset == resolution,
+                        { saveQuality(preset.copy(resolutionPreset = resolution)) },
+                        { Text(resolution.shortEdge.toString() + "p") })
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (fps in listOf(30, 60)) {
+                    FilterChip(preset.targetFps == fps, { saveQuality(preset.copy(targetFps = fps)) },
+                        { Text("$fps FPS") })
+                }
+            }
             var expanded by remember { mutableStateOf(false) }
             Text("Transition style", style = MaterialTheme.typography.titleMedium)
             androidx.compose.foundation.layout.Box {
@@ -183,73 +194,6 @@ fun SettingsScreen(
             com.camstage.core.theme.CameraControls(camera ?: prefs.cameraConfig) { updated ->
                 camera = updated
                 scope.launch { stageRepository.camera(updated) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsPlaceholderCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    phaseBadge: String,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(42.dp),
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(10.dp),
-                )
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-            ) {
-                Text(
-                    text = phaseBadge,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
             }
         }
     }

@@ -9,6 +9,7 @@ data class StagePreferences(
     val enableVolumeKeyNavigation: Boolean = true,
     val cameraConfig: CameraOverlayConfig = CameraOverlayConfig(),
     val audioConfig: AudioMixerConfig = AudioMixerConfig(),
+    val recordingConfig: RecordingConfig = RecordingConfig(),
 )
 
 data class StageNavigator(val count: Int, val index: Int = 0, val direction: Int = 0) {

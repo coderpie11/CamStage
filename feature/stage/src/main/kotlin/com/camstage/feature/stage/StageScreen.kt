@@ -1,8 +1,5 @@
 package com.camstage.feature.stage
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.geometry.Offset
-import kotlin.math.abs
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.foundation.background
@@ -11,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import com.camstage.engine.audio.DualAudioMixerEngine
+import com.camstage.engine.recorder.StageVideoRecorder
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -43,17 +41,21 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
     saveCamera: (CameraOverlayConfig) -> Unit,
     saveAudio: (AudioMixerConfig) -> Unit,
     createMixer: (AudioMixerConfig) -> DualAudioMixerEngine,
-    createRenderer: (DualAudioMixerEngine, (String)->Unit)->DualSurfaceStageRenderer, resolveFile: (String)->File,
+    createRenderer: (DualAudioMixerEngine, (String)->Unit)->DualSurfaceStageRenderer,
+    createRecorder: (String, DualSurfaceStageRenderer, DualAudioMixerEngine) -> StageVideoRecorder,
+    resolveFile: (String)->File,
     registerVolume: (((Boolean)->Unit)?)->Unit, exit: ()->Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var audio by remember(project.id) { mutableStateOf(prefs.audioConfig) }
     val mixer = remember(project.id) { createMixer(audio) }
     val renderer = remember(mixer) { createRenderer(mixer) { error=it } }
+    val recorder = remember(renderer) { createRecorder(project.id, renderer, mixer) }
     val context = LocalContext.current
     val micPermission = android.Manifest.permission.RECORD_AUDIO
     var allowed by remember { mutableStateOf(context.checkSelfPermission(micPermission) == 0) }
     fun applyAudio(value: AudioMixerConfig) {
         mixer.setConfig(value.copy(isMicMuted = !allowed || value.isMicMuted))
+        renderer.setMicLive(allowed && !value.isMicMuted)
         renderer.setClipMuted(value.isClipMuted)
         renderer.setMuteSpeakerDuringRecording(value.muteSpeakerDuringRecording)
     }
@@ -71,6 +73,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
         applyAudio(audio)
         mixer.setResumed(true)
         onPauseOrDispose {
+            recorder.leaveStage()
             mixer.setResumed(false)
             renderer.pauseVideo()
         }
@@ -80,6 +83,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
     }
     DisposableEffect(renderer) {
         onDispose {
+            recorder.leaveStage()
             ink.exit()
             renderer.release()
             mixer.close()
@@ -89,6 +93,13 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
     var index by rememberSaveable(project.id) { mutableIntStateOf(0) }
     var direction by remember { mutableIntStateOf(1) }
     val current=index.coerceIn(0,maxOf(0,count-1))
+    SideEffect { recorder.slideIndex = current }
+    val recording = rememberRecordingControls(recorder, ink, project.aspectRatio, prefs.recordingConfig) { saved ->
+        if (saved in project.slides.indices) {
+            ink.commit()
+            index = saved
+        }
+    }
     val navigate: (Boolean)->Unit = { forward ->
         val state=StageNavigator(count,index.coerceIn(0,maxOf(0,count-1)))
         val target=if(forward)state.next() else state.previous()
@@ -173,16 +184,6 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
                     override fun surfaceDestroyed(holder:SurfaceHolder) = renderer.detachPreviewSurface()
                 })
             } },modifier=Modifier.fillMaxSize())
-            if (!ink.drawing && active && !config.isLocked && config.polygonSides == 4) {
-                Canvas(Modifier.fillMaxSize()) {
-                    for ((i,j) in cameraHandles) {
-                        val point = Offset((config.centerX + i * config.boxWidthFraction / 2) * size.width,
-                            (config.centerY + j * config.boxHeightFraction / 2) * size.height)
-                        drawCircle(Color.Black.copy(alpha = .55f), 5.dp.toPx(), point)
-                        drawCircle(Color.White.copy(alpha = .9f), 3.dp.toPx(), point)
-                    }
-                }
-            }
             // Decide ownership on first contact and keep it for the entire gesture.
             if (ink.drawing && slide != null) DrawingSurface(ink, slide.id)
             else Box(Modifier.fillMaxSize().pointerInput(active, config.isLocked, prefs.enableEdgeTapNavigation, ratio) {
@@ -192,15 +193,12 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
                     val h = size.height.toFloat()
                     val movable = active && !config.isLocked
                     val box = movable && config.polygonSides == 4
-                    val grip = 22.dp.toPx()
-                    val handle = if (box) cameraHandles.firstOrNull { (i, j) ->
-                        val x = (config.centerX + i * config.boxWidthFraction / 2) * w
-                        val y = (config.centerY + j * config.boxHeightFraction / 2) * h
-                        abs(down.position.x-x) <= grip && abs(down.position.y-y) <= grip
-                    } else null
+                    // Pointer input and SurfaceView are siblings filling the same aspect-locked
+                    // bounds. Compose has already removed both the bars and transport offset.
+                    val handle = if (movable) StageViewport(w, h).cameraHit(
+                        config, down.position.x, down.position.y, 44.dp.toPx()) else null
                     val (hx, hy) = handle ?: (0 to 0)
-                    val moving = handle != null || movable && CameraLayoutMath.isPointInsideCamera(
-                        down.position.x / w, down.position.y / h, config, ratio)
+                    val moving = handle != null
                     var transformed = false
                     var multi = false
                     try {
@@ -261,6 +259,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
             .background(MaterialTheme.colorScheme.surface.copy(alpha = .86f), MaterialTheme.shapes.large)
             .horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically) {
+            RecordingButtons(recording)
             StageIconButton("Draw behind camera", ink::toggle, enabled = slide != null) {
                 Icon(Icons.Outlined.Edit, "Draw mode")
             }
@@ -306,6 +305,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
             }
             StageIconButton("Change camera style", { sheet = true }, enabled = targetSnap == null) { Icon(Icons.Outlined.Tune, "Camera style") }
         }
+        RecordingOverlay(recording, ink.drawing)
         error?.let { Text(it, color = Color.White) }
         if (video) VideoError(renderer, slide.id)
         if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false }) {
@@ -319,6 +319,3 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
         }
     }
 }
-
-private val cameraHandles = listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1,
-    0 to -1, 0 to 1, -1 to 0, 1 to 0)

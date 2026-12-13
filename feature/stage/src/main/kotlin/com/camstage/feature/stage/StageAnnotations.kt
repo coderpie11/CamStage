@@ -89,6 +89,7 @@ internal class StageAnnotations(
         commit()
         deselect()
         drawing = !drawing
+        renderer.setDrawMode(drawing)
     }
 
     private fun change(next: AnnotationHistory) {

@@ -19,8 +19,7 @@ class DualAudioMixerEngine(context: Context, initial: AudioMixerConfig) : AutoCl
     @Volatile private var resumed = false
     @Volatile private var closed = false
     @Volatile private var mic: PcmRing? = null
-    @Volatile private var clip: ClipPcmAudioProcessor? = null
-    @Volatile private var playing = false
+    private val clip = ClipInput()
     @Volatile private var consumer: ((ShortArray, Int, Int, Long) -> Unit)? = null
     private val input = Thread(::captureLoop, "CamStage mic").apply { start() }
     private val mixer = Thread(::mixLoop, "CamStage mix").apply { start() }
@@ -38,8 +37,9 @@ class DualAudioMixerEngine(context: Context, initial: AudioMixerConfig) : AutoCl
         LockSupport.unpark(mixer)
     }
 
-    fun newClipProcessor(): AudioProcessor = ClipPcmAudioProcessor().also { clip = it }
-    fun setClipPlaying(value: Boolean) { playing = value }
+    fun newClipProcessor(): AudioProcessor = clip.replace()
+    fun setClipPlaying(value: Boolean) = clip.playing(value)
+    fun flushClip() = clip.flush()
 
     /** Synchronous callback on the mixer thread. Copy the reusable mono frame if retaining it.
      * PTS uses the same monotonic time base as the renderer's EGL presentation timestamps. */
@@ -91,12 +91,12 @@ class DualAudioMixerEngine(context: Context, initial: AudioMixerConfig) : AutoCl
                 continue
             }
             mic?.drain(voice) ?: voice.fill(0)
-            val source = clip
+            val sink = consumer
             val config = settings
-            if (playing && source != null) source.drain(music, config.isClipMuted) else music.fill(0)
+            clip.drain(music, config.isClipMuted)
             level.value = if (config.isMicMuted) 0f else PcmAudioMixer.rms(voice)
             PcmAudioMixer.mix(voice, music, config, output)
-            if (resumed && !closed) consumer?.invoke(output, RATE, 1, next / 1000)
+            if (resumed && !closed && sink === consumer) sink?.invoke(output, RATE, 1, next / 1000)
             next += period
             if (System.nanoTime() - next > period) next = System.nanoTime()
         }
@@ -109,7 +109,7 @@ class DualAudioMixerEngine(context: Context, initial: AudioMixerConfig) : AutoCl
         LockSupport.unpark(mixer)
         input.join()
         mixer.join()
-        clip = null
+        clip.playing(false)
         level.value = 0f
     }
 }

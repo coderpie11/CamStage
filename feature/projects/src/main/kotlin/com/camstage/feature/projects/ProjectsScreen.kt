@@ -208,9 +208,9 @@ fun ProjectsScreen(
                     if (allRecordings.isEmpty()) {
                         EmptyVaultCard(
                             icon = Icons.Outlined.Movie,
-                            title = "No Recordings Yet",
-                            subtitle = "Recorded MP4 sessions from your projects will appear here for playback and 1-tap Gallery export.",
-                            badgeText = "Hardware GPU Recorder · Phase 8",
+                            title = "Recordings in Gallery",
+                            subtitle = "Stage saves finished videos to Movies/CamStage on this device.",
+                            badgeText = "MP4 · H.264 + AAC",
                         )
                     } else {
                         LazyColumn(

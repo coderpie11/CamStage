@@ -30,10 +30,10 @@ internal class StageCompositeFbo(val width: Int, val height: Int) {
     }
 }
 
-internal class Program(fragment: String) {
+internal class Program(fragment: String, customVertex: String? = null) {
     val id = glCreateProgram()
     init {
-        val vertex = """#version 300 es
+        val vertex = customVertex ?: """#version 300 es
             out vec2 uv;
             void main(){
                 uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
