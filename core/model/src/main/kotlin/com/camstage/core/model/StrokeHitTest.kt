@@ -15,7 +15,7 @@ data class ArrowHead(val dx: Float, val dy: Float) {
 }
 
 /** Sweep a capsule between consecutive touch samples so fast drags cannot skip thin objects. */
-internal class EraserSweep(from: AnnotationPoint, to: AnnotationPoint, aspect: Float, val radius: Float) {
+internal class EraserSweep(from: AnnotationPoint, to: AnnotationPoint, private val aspect: Float, val radius: Float) {
     private val sx = maxOf(1f, aspect)
     private val sy = maxOf(1f, 1f / aspect)
     private val ax = from.x * sx
@@ -55,8 +55,18 @@ internal class EraserSweep(from: AnnotationPoint, to: AnnotationPoint, aspect: F
         val u = points.last().x * sx
         val v = points.last().y * sy
         return when (stroke.tool) {
-            AnnotationTool.RECTANGLE -> intersects(x,y,u,y,r) || intersects(u,y,u,v,r) ||
+            AnnotationTool.SHAPES -> {
+                val outline = stroke.outline(aspect)
+                outline.indices.any { i ->
+                    val p = outline[i]
+                    val q = outline[(i+1) % outline.size]
+                    intersects(p.x*sx,p.y*sy,q.x*sx,q.y*sy,r)
+                }
+            }
+            AnnotationTool.TEXT -> (ax in x..u && ay in y..v) ||
+                intersects(x,y,u,y,r) || intersects(u,y,u,v,r) ||
                 intersects(u,v,x,v,r) || intersects(x,v,x,y,r)
+            AnnotationTool.SELECT -> false
             AnnotationTool.ARROW -> {
                 val (dx, dy) = ArrowHead.from(u-x, v-y, stroke.widthFraction)
                 val left = u-dx-dy*.5f

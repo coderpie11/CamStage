@@ -47,10 +47,13 @@
   - Offscreen FBO / texture upload strictly behind Layer 3 camera
   - Session-only ink for images, GIFs and video. Download saves a single framed PNG to Gallery.
 
-- [x] **Phase 7 — Video Slide Playback (`Media3`) & Zero-Echo Dual Audio Engine** *(USB Test #4 fixes complete, Moto G57 Power retest pending)*
+- [x] **Phase 7 — Video Slide Playback (`Media3`) & Zero-Echo Dual Audio Engine** *(Physical verification passed on Moto G57 Power)*
   - Video slides arrive paused and stop on last frame; Layer 4 Play/Pause + `±5s` seekbar
   - `AudioRecord` (`AcousticEchoCanceler`) + custom `Media3` `AudioProcessor` PCM tap
   - Lock-free PCM mixer + independent Mic/Clip mute + Speaker Mute toggle + mixing/clamping unit tests
+
+- [x] **Phase 7.5 — Pro Drawing Studio and camera handle sync** *(Code complete, Moto G57 Power test pending)*
+  - Shapes, measured multiline text, single and group movement, and synchronized camera handles.
 
 - [ ] **Phase 8 — Hardware `MediaCodec` Recorder, True Pause/Resume & MP4 Export** *(Physical USB Test: Moto G57 Power)*
   - H.264 + AAC `MediaCodec` + `MediaMuxer` (`720p`/`1080p`, `30`/`60fps`)
@@ -126,9 +129,17 @@
 - Video errors now belong to the active slide's playback state. Images and GIFs never show that banner. The mic uses a level-driven circular fill and ring, with a full diagonal slash while muted. Stage, transport and drawing buttons show 300 ms hold labels and consume the release.
 - Four-sided camera width and height share a 16%–100% range in Settings, Stage and drag handles. Each full-size axis centers at 0.5. JVM tests cover both orientations.
 - Temporary Android 15 emulator check passed with the debug APK. The renderer played VP8 videos with mono, stereo and 6-channel PCM, and with no audio track. Preview frames and playback position advanced for all four. The tap returned nonzero PCM only for the three audio tracks. A deliberately invalid video showed a playback error, followed by an animated GIF with no banner. Holding the speaker showed its label without toggling on release, tapping toggled mute, and holding Exit kept Stage open. The emulator ran without host audio output.
-- Moto G57 Power retest pending. Verify video and GIF playback, the mic pulse and slash, hold labels, and full-width and full-height camera resizing. Check permission denial and grant, live meter, independent mute and persistence, AEC on/off with speaker playback, 44.1/48 kHz clips, paused seeking, endpoint replay, slide switches, Draw Mode, camera gestures, rotation and background/return. Echo reduction depends on the device and audio route.
+- Phase 7 physical verification **Passed** on Moto G57 Power per user confirmation, including video/GIF playback, ±5s seeking, live mic circle, clip mute, hold tooltips and the 100% four-sided camera box.
 
-## Cumulative Progress & Gap Audit (Phases 1–7)
+## Phase 7.5 handoff (2026-12-13)
+
+- The camera dots read the same local configuration sent to the renderer on each drag event. The session starts from saved preferences and ignores later emissions during manipulation. Gesture completion or cancellation saves the final configuration. Eight 44 dp targets prioritize corners, then edge midpoints, then the camera body.
+- The Shapes picker offers Circle, Triangle, Rectangle, Pentagon and Hexagon. Circles retain a physical diameter across stage orientations. Text uses measured multiline bounds, three sizes and the drawing palette. Oversized text scales to fit the stage.
+- Select drags the topmost hit object. Drag from empty space to select intersecting bounds. Drag inside the highlighted group to translate it as a unit. Deselect by tapping outside, switching tools or using Deselect. Each drag produces one undo step.
+- The Layer 2 texture includes shapes and text behind the camera and in Gallery downloads. Selection frames, input dialog, tooltips and camera dots stay in Compose. Drawings remain session-only.
+- Moto G57 Power testing pending. Check all eight handles during rapid drag and resize, persistence on release, shape and multiline text placement, group movement near edges, undo/redo and erasing after movement. Check both orientations, camera overlap and PNG exports without controls.
+
+## Cumulative Progress & Gap Audit (Phases 1–7.5)
 
 ### 1. Completed Deliverables per Phase
 - **Phase 1 — Foundation, Docs, Multi-Module Scaffold & Theme System:**
@@ -181,14 +192,18 @@
 
   - [x] Fixed Media3 empty-buffer handling and slide-specific errors, added hold tooltips and mic pulse, and expanded camera box bounds.
 
-### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–7)
-- Phases 1–3 have no recorded gaps. Phases 4–6 passed physical verification.
-- Phase 7 awaits a Moto G57 Power retest after USB Test #4. Physical audio quality, timing and gesture behavior remain unverified. Phase 8 connects the encoder, verifies recorded A/V sync and clears session ink on stop.
+- **Phase 7.5 — Pro Drawing Studio and camera handle sync**
+  - [x] Shared camera gesture state and expanded handle targets.
+  - [x] Shape picker, text dialog, marquee and single-object moves, grouped undo and eraser support.
+
+### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–7.5)
+- Phases 1–3 have no recorded gaps. Phases 4–7 passed physical verification.
+- Phase 7.5 awaits its Moto G57 Power test. Camera handle timing, gestures, visual layering and PNG results still need physical verification. Phase 8 connects the encoder, verifies recorded A/V sync and clears session ink on stop.
 
 ### 3. Exact Total JUnit Test Count & Build Status
-- **78 of 78 JUnit tests passed** with 0 failures, 0 errors and 0 skipped.
-  - `:core:model` passed 62 tests including 11 audio and video control tests.
+- **83 of 83 JUnit tests passed** with 0 failures, 0 errors and 0 skipped.
+  - `:core:model` passed 67 tests including 5 new drawing studio tests.
   - `:core:storage` passed 6 vault tests.
   - `:engine:audio` passed 10 tests covering Media3 startup polling, supported formats, buffer boundaries, mute, reset, flush, queue wrap, downmix and resampling.
-- **Build gate** `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain` — BUILD SUCCESSFUL in 54s, 347 actionable tasks (47 executed, 300 up-to-date).
+- **Build gate** `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain` — BUILD SUCCESSFUL in 50s, 347 actionable tasks (35 executed, 312 up-to-date).
 - Packaged APK inspection with aapt confirmed CAMERA and RECORD_AUDIO as the only Android platform permissions, plus the app-private receiver permission. No INTERNET permission.

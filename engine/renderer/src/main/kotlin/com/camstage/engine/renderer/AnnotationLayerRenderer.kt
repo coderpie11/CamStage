@@ -43,8 +43,29 @@ private class InkCanvas(width: Int, height: Int) {
             return
         }
         when (tool) {
-            AnnotationTool.RECTANGLE -> canvas.drawRoundRect(min(ax,bx), min(ay,by), max(ax,bx), max(ay,by),
-                width/2, width/2, paint)
+            AnnotationTool.TEXT -> {
+                val font = annotationFont(stroke.fontSizeFraction * min(bitmap.width, bitmap.height))
+                font.color = stroke.colorArgb.toInt()
+                font.setShadowLayer(font.textSize * .06f, 0f, 1f, Color.BLACK)
+                var baseline = ay - font.ascent()
+                for (line in stroke.text.lines()) {
+                    canvas.drawText(line, ax, baseline, font)
+                    baseline += font.fontSpacing
+                }
+            }
+            AnnotationTool.SHAPES -> {
+                if (stroke.polygonSides == 0) {
+                    canvas.drawCircle((ax+bx)/2, (ay+by)/2, min(abs(ax-bx), abs(ay-by))/2, paint)
+                } else {
+                    stroke.outline(bitmap.width.toFloat()/bitmap.height).forEachIndexed { i, p ->
+                        val px = p.x * bitmap.width
+                        val py = p.y * bitmap.height
+                        if (i == 0) path.moveTo(px,py) else path.lineTo(px,py)
+                    }
+                    path.close()
+                    canvas.drawPath(path,paint)
+                }
+            }
             AnnotationTool.ARROW -> {
                 val (dx, dy) = ArrowHead.from(bx-ax, by-ay, width)
                 canvas.drawLine(ax, ay, bx-dx*.8f, by-dy*.8f, paint)
@@ -124,4 +145,19 @@ class AnnotationLayerRenderer {
         glDeleteTextures(1,intArrayOf(tex),0)
         program.release()
     }
+}
+
+private fun annotationFont(size: Float) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+    textSize = size
+    typeface = Typeface.DEFAULT_BOLD
+}
+
+fun measuredTextStroke(id: String, text: String, anchor: AnnotationPoint, color: Long,
+                       size: Float, aspect: Float): AnnotationStroke {
+    val font = annotationFont(1000f)
+    val lines = text.lines()
+    val w = lines.maxOf { font.measureText(it) } / (1000f * max(1f, aspect))
+    val h = (font.descent() - font.ascent() + (lines.size-1)*font.fontSpacing) / (1000f * max(1f, 1/aspect))
+    val fitted = min(size, .99f / max(w,h))
+    return textStroke(id, text, anchor, color, fitted, w*fitted, h*fitted)
 }

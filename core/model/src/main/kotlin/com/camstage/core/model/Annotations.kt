@@ -3,7 +3,7 @@ package com.camstage.core.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class AnnotationTool { PEN, HIGHLIGHTER, ARROW, RECTANGLE, ERASER }
+enum class AnnotationTool { PEN, HIGHLIGHTER, ARROW, SHAPES, TEXT, SELECT, ERASER }
 
 @Serializable
 data class AnnotationPoint(val x: Float, val y: Float) {
@@ -19,11 +19,17 @@ data class AnnotationStroke(
     val widthFraction: Float,
     val alpha: Float,
     val points: List<AnnotationPoint>,
-)
+    val polygonSides: Int = 4,
+    val text: String = "",
+    val fontSizeFraction: Float = .055f,
+) {
+    init { require(polygonSides == 0 || polygonSides in 3..6) }
+}
 
 // An empty edit is Clear. Erase stores object IDs once per gesture, never a bitmap mask.
 @Serializable
-data class AnnotationEdit(val stroke: AnnotationStroke? = null, val removed: Set<String> = emptySet())
+data class AnnotationEdit(val stroke: AnnotationStroke? = null, val removed: Set<String> = emptySet(),
+                          val moved: List<AnnotationStroke> = emptyList())
 
 @Serializable
 data class AnnotationHistory(
@@ -41,6 +47,7 @@ data class AnnotationHistory(
             val edit = actions[i]
             when {
                 edit.stroke != null -> visible[edit.stroke.id] = edit.stroke
+                edit.moved.isNotEmpty() -> edit.moved.forEach { visible[it.id] = it }
                 edit.removed.isNotEmpty() -> edit.removed.forEach(visible::remove)
                 else -> visible.clear()
             }
@@ -66,19 +73,30 @@ data class AnnotationHistory(
                 pendingRemoval = if (hits.isEmpty()) pendingRemoval else pendingRemoval + hits)
         }
         val points = when (stroke.tool) {
-            AnnotationTool.ARROW, AnnotationTool.RECTANGLE -> stroke.points.take(1) + next
+            AnnotationTool.ARROW, AnnotationTool.SHAPES -> stroke.points.take(1) + next
             else -> stroke.points + next
         }
         return copy(active = stroke.copy(points = points))
     }
 
     private fun push(edit: AnnotationEdit) = AnnotationHistory(actions.take(cursor) + edit)
-    fun commitStroke() = when {
+    fun commitStroke(aspect: Float = 1f) = when {
         active == null || active.points.isEmpty() -> copy(active = null)
-        active.tool != AnnotationTool.ERASER -> push(AnnotationEdit(stroke = active))
+        active.tool != AnnotationTool.ERASER -> push(AnnotationEdit(stroke = active.fitCircle(aspect)))
         pendingRemoval.isEmpty() -> copy(active = null)
         else -> push(AnnotationEdit(removed = pendingRemoval))
     }
+    fun move(ids: Set<String>, dx: Float, dy: Float): AnnotationHistory {
+        val selected = strokes.filter { it.id in ids }
+        val box = selected.bounds() ?: return this
+        val x = dx.coerceIn(-box.left, 1f - box.right)
+        val y = dy.coerceIn(-box.top, 1f - box.bottom)
+        if (x == 0f && y == 0f) return this
+        return push(AnnotationEdit(moved = selected.map { item ->
+            item.copy(points = item.points.map { AnnotationPoint(it.x + x, it.y + y).bounded() })
+        }))
+    }
+
     fun undo() = if (canUndo) AnnotationHistory(actions, cursor - 1) else this
     fun redo() = if (canRedo) AnnotationHistory(actions, cursor + 1) else this
     fun clear() = if (strokes.isEmpty()) copy(active = null) else push(AnnotationEdit())

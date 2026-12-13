@@ -43,7 +43,7 @@ class ObjectEraserTest {
     }
 
     @Test fun rectangleEdgesAllowInsideToleranceButNotCenter() {
-        val box = page(stroke(AnnotationTool.RECTANGLE, p(.8f,.8f), p(.2f,.2f)))
+        val box = page(stroke(AnnotationTool.SHAPES, p(.8f,.8f), p(.2f,.2f)))
         for (edge in listOf(.22f,.78f)) {
             assertTrue(box.touch(edge,.5f).strokes.isEmpty())
             assertTrue(box.touch(.5f,edge).strokes.isEmpty())

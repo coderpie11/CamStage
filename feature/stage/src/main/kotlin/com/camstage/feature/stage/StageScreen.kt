@@ -139,7 +139,12 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
         if (active) renderer.bindCamera(owner, rotation) { available = false }
         onDispose { if (active) renderer.bindCamera(null, rotation) {} }
     }
-    LaunchedEffect(renderer, config, fade) { renderer.cameraStyle(config, fade) }
+    LaunchedEffect(renderer) { renderer.cameraStyle(config, fade) }
+    fun updateCamera(next: CameraOverlayConfig, background: Float = fade) {
+        config = next
+        fade = background
+        renderer.cameraStyle(next, background)
+    }
     fun snap(preset: CameraSnapPreset) {
         snapping?.cancel()
         val from = config
@@ -150,8 +155,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
         saveCamera(target)
         snapping = scope.launch {
             animate(0f, 1f, animationSpec = tween(220, easing = LinearOutSlowInEasing)) { t, _ ->
-                config = CameraLayoutMath.lerpConfig(from, target, t)
-                fade = initialFade + (targetFade - initialFade) * t
+                updateCamera(CameraLayoutMath.lerpConfig(from, target, t), initialFade + (targetFade - initialFade) * t)
             }
             targetSnap = null
         }
@@ -171,8 +175,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
             } },modifier=Modifier.fillMaxSize())
             if (!ink.drawing && active && !config.isLocked && config.polygonSides == 4) {
                 Canvas(Modifier.fillMaxSize()) {
-                    for (i in -1..1) for (j in -1..1) {
-                        if (i == 0 && j == 0) continue
+                    for ((i,j) in cameraHandles) {
                         val point = Offset((config.centerX + i * config.boxWidthFraction / 2) * size.width,
                             (config.centerY + j * config.boxHeightFraction / 2) * size.height)
                         drawCircle(Color.Black.copy(alpha = .55f), 5.dp.toPx(), point)
@@ -187,48 +190,49 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
                     val down = awaitFirstDown()
                     val w = size.width.toFloat()
                     val h = size.height.toFloat()
-                    val moving = active && !config.isLocked && CameraLayoutMath.isPointInsideCamera(
+                    val movable = active && !config.isLocked
+                    val box = movable && config.polygonSides == 4
+                    val grip = 22.dp.toPx()
+                    val handle = if (box) cameraHandles.firstOrNull { (i, j) ->
+                        val x = (config.centerX + i * config.boxWidthFraction / 2) * w
+                        val y = (config.centerY + j * config.boxHeightFraction / 2) * h
+                        abs(down.position.x-x) <= grip && abs(down.position.y-y) <= grip
+                    } else null
+                    val (hx, hy) = handle ?: (0 to 0)
+                    val moving = handle != null || movable && CameraLayoutMath.isPointInsideCamera(
                         down.position.x / w, down.position.y / h, config, ratio)
-                    val box = moving && config.polygonSides == 4
-                    val grip = 18.dp.toPx()
-                    fun handleSide(delta: Float, halfSize: Float): Int = when {
-                        abs(delta) < halfSize * .5f -> 0
-                        abs(delta) < halfSize - grip -> 0
-                        delta > 0 -> 1
-                        else -> -1
-                    }
-                    val hx = handleSide(down.position.x - config.centerX*w, config.boxWidthFraction*w/2)
-                    val hy = handleSide(down.position.y - config.centerY*h, config.boxHeightFraction*h/2)
                     var transformed = false
                     var multi = false
-                    do {
-                        val event = awaitPointerEvent()
-                        multi = multi || event.changes.size > 1
-                        if (event.changes.any { it.isConsumed }) return@awaitEachGesture
-                        if (event.changes.any { (it.position - down.position).getDistance() > viewConfiguration.touchSlop })
-                            transformed = true
-                        if (moving && transformed) {
-                            snapping?.cancel()
-                            targetSnap = null
-                            val pan = event.calculatePan()
-                            val resize = box && !multi && (hx != 0 || hy != 0)
-                            val zoom = event.calculateZoom()
-                            val width = if (resize) (config.boxWidthFraction + hx*pan.x/w).coerceIn(CameraLayoutMath.boxSizeRange)
-                                else if (box) config.boxWidthFraction * zoom else config.boxWidthFraction
-                            val height = if (resize) (config.boxHeightFraction + hy*pan.y/h).coerceIn(CameraLayoutMath.boxSizeRange)
-                                else if (box) config.boxHeightFraction * zoom else config.boxHeightFraction
-                            val dx = if (resize) hx*(width-config.boxWidthFraction)/2 else pan.x/w
-                            val dy = if (resize) hy*(height-config.boxHeightFraction)/2 else pan.y/h
-                            config = CameraLayoutMath.bounded(config.copy(
-                                centerX = config.centerX + dx, centerY = config.centerY + dy,
-                                boxWidthFraction = width, boxHeightFraction = height,
-                                radiusFraction = if (box) config.radiusFraction else config.radiusFraction * zoom,
-                                preset = CameraSnapPreset.CUSTOM), ratio)
-                            fade = 0f
-                            event.changes.forEach { it.consume() }
-                        }
-                    } while (event.changes.any { it.pressed })
-                    if (moving && transformed) saveCamera(config)
+                    try {
+                        do {
+                            val event = awaitPointerEvent()
+                            multi = multi || event.changes.size > 1
+                            if (event.changes.any { it.isConsumed }) return@awaitEachGesture
+                            if (event.changes.any { (it.position - down.position).getDistance() > viewConfiguration.touchSlop })
+                                transformed = true
+                            if (moving && transformed) {
+                                snapping?.cancel()
+                                targetSnap = null
+                                val pan = event.calculatePan()
+                                val resize = box && !multi && (hx != 0 || hy != 0)
+                                val zoom = event.calculateZoom()
+                                val width = if (resize) (config.boxWidthFraction + hx*pan.x/w).coerceIn(CameraLayoutMath.boxSizeRange)
+                                    else if (box) config.boxWidthFraction * zoom else config.boxWidthFraction
+                                val height = if (resize) (config.boxHeightFraction + hy*pan.y/h).coerceIn(CameraLayoutMath.boxSizeRange)
+                                    else if (box) config.boxHeightFraction * zoom else config.boxHeightFraction
+                                val dx = if (resize) hx*(width-config.boxWidthFraction)/2 else pan.x/w
+                                val dy = if (resize) hy*(height-config.boxHeightFraction)/2 else pan.y/h
+                                updateCamera(CameraLayoutMath.bounded(config.copy(
+                                    centerX = config.centerX + dx, centerY = config.centerY + dy,
+                                    boxWidthFraction = width, boxHeightFraction = height,
+                                    radiusFraction = if (box) config.radiusFraction else config.radiusFraction * zoom,
+                                    preset = CameraSnapPreset.CUSTOM), ratio), 0f)
+                                event.changes.forEach { it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        if (moving && transformed) saveCamera(config)
+                    }
                     if (!moving && !multi && !transformed && prefs.enableEdgeTapNavigation) {
                         if (down.position.x < w * .18f) latest(false)
                         else if (down.position.x > w * .82f) latest(true)
@@ -270,9 +274,9 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
             if (active) {
                 StageIconButton(if (config.isLocked) "Unlock camera position" else "Lock camera position", {
                     snapping?.cancel()
-                    config = (targetSnap ?: config).copy(isLocked = !config.isLocked)
+                    val locked = (targetSnap ?: config).copy(isLocked = !config.isLocked)
                     targetSnap = null
-                    fade = if (config.preset == CameraSnapPreset.FULL_SCREEN_CIRCLE) 1f else 0f
+                    updateCamera(locked, if (locked.preset == CameraSnapPreset.FULL_SCREEN_CIRCLE) 1f else 0f)
                     saveCamera(config)
                 }) {
                     Icon(if (config.isLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
@@ -292,7 +296,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
             } else {
                 StageTextButton("Enable front camera", {
                     available = true
-                    config = config.copy(enabled = true)
+                    updateCamera(config.copy(enabled = true))
                     saveCamera(config)
                     if (!granted) {
                         asked = true
@@ -308,10 +312,13 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
             Column(Modifier.fillMaxWidth().fillMaxHeight(.45f).verticalScroll(rememberScrollState()).padding(16.dp)) {
                 com.camstage.core.theme.CameraControls(config) { updated ->
                     snapping?.cancel()
-                    config = CameraLayoutMath.bounded(updated, ratio)
+                    updateCamera(CameraLayoutMath.bounded(updated, ratio))
                     saveCamera(config)
                 }
             }
         }
     }
 }
+
+private val cameraHandles = listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1,
+    0 to -1, 0 to 1, -1 to 0, 1 to 0)

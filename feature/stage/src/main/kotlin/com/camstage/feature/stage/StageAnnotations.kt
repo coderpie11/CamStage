@@ -26,6 +26,40 @@ internal class StageAnnotations(
     var drawing by mutableStateOf(false)
         private set
     var tool by mutableStateOf(AnnotationTool.PEN)
+        private set
+    var sides by mutableIntStateOf(4)
+    var fontSize by mutableFloatStateOf(.055f)
+    var anchor by mutableStateOf<AnnotationPoint?>(null)
+    private var selected by mutableStateOf(emptySet<String>())
+    private var start by mutableStateOf<AnnotationPoint?>(null)
+    private var marquee by mutableStateOf<InkBounds?>(null)
+    private var group = false
+    private var original: AnnotationHistory? = null
+    val selecting get() = start != null
+    val frame get() = marquee ?: history.strokes.filter { it.id in selected }.bounds()
+
+    fun deselect() {
+        selected = emptySet()
+        group = false
+        original = null
+        start = null
+        marquee = null
+        anchor = null
+    }
+    fun choose(value: AnnotationTool) {
+        deselect()
+        tool = value
+    }
+
+    fun confirmText(value: String) {
+        val point = anchor ?: return
+        anchor = null
+        if (value.isBlank()) return
+        val stroke = com.camstage.engine.renderer.measuredTextStroke(
+            UUID.randomUUID().toString(), value, point, color, fontSize, aspect)
+        change(history.beginStroke(stroke).commitStroke())
+    }
+
     var color by mutableLongStateOf(0xFFEF4444)
     var width by mutableFloatStateOf(.009f)
 
@@ -35,11 +69,13 @@ internal class StageAnnotations(
 
     fun show(item: SlideItem, file: File, direction: Int) {
         commit()
+        deselect()
         slide = item
         renderer.showSlide(item, file, direction, history)
     }
 
     fun clearSessionAnnotations() {
+        deselect()
         deck = SlideAnnotationDeck()
         slide?.let { renderer.setAnnotations(it.id, history) }
     }
@@ -51,6 +87,7 @@ internal class StageAnnotations(
 
     fun toggle() {
         commit()
+        deselect()
         drawing = !drawing
     }
 
@@ -62,6 +99,19 @@ internal class StageAnnotations(
 
     fun begin(id: String, point: AnnotationPoint) {
         if (id != slide?.id || !drawing) return
+        if (tool == AnnotationTool.TEXT) {
+            anchor = point.bounded()
+            return
+        }
+        if (tool == AnnotationTool.SELECT) {
+            start = point
+            if (frame?.contains(point) != true) {
+                group = false
+                selected = history.strokes.pick(point, aspect)?.let { setOf(it) } ?: emptySet()
+            }
+            original = history
+            return
+        }
         val marker = tool == AnnotationTool.HIGHLIGHTER
         val scale = when (tool) {
             AnnotationTool.HIGHLIGHTER -> 5f
@@ -69,17 +119,32 @@ internal class StageAnnotations(
             else -> 1f
         }
         change(history.beginStroke(AnnotationStroke(UUID.randomUUID().toString(), tool, color,
-            width * scale, if (marker) .38f else 1f, listOf(point)), aspect))
+            width * scale, if (marker) .38f else 1f, listOf(point), polygonSides = sides), aspect))
     }
     fun append(point: AnnotationPoint) {
+        val origin = start
+        if (origin != null) {
+            val p = point.bounded()
+            if (selected.isEmpty()) marquee = InkBounds.between(origin, p)
+            else change(original!!.move(selected, p.x-origin.x, p.y-origin.y))
+            return
+        }
         if (history.active != null) change(history.appendPoint(point, aspect))
     }
     fun commit() {
-        if (history.active != null) change(history.commitStroke())
+        if (start != null && !group) selected = emptySet()
+        marquee?.let {
+            selected = history.strokes.marquee(it)
+            group = selected.isNotEmpty()
+        }
+        start = null
+        original = null
+        marquee = null
+        if (history.active != null) change(history.commitStroke(aspect))
     }
-    fun undo() = change(history.undo())
-    fun redo() = change(history.redo())
-    fun clear() = change(history.clear())
+    fun undo() { deselect(); change(history.undo()) }
+    fun redo() { deselect(); change(history.redo()) }
+    fun clear() { deselect(); change(history.clear()) }
     fun download() {
         val id = slide?.id ?: return
         if (downloading) return
