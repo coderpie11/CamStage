@@ -42,14 +42,21 @@ class StageVideoRecorder(
         drafts.deleteDraft(projectId)
     }
 
-    @Synchronized fun startRecording(aspect: AspectRatioPreset, config: RecordingConfig, draft: RecordingDraft?) {
-        if (session.state != IDLE) return
+    // Run codec and EGL setup during the countdown. The timeline stays paused
+    // and neither producer can submit samples until the UI signals Start.
+    @Synchronized fun prepareRecording(aspect: AspectRatioPreset, config: RecordingConfig, draft: RecordingDraft?) {
+        val start = session.prepare() ?: return
         previousMs = draft?.totalElapsedMs ?: 0
         exportRequested = false
-        session.transition(RECORDING)
-        current.value = RecordingStatus(RECORDING, previousMs)
-        CoroutineScope(worker).launch { record(aspect, config, draft) }
+        current.value = RecordingStatus()
+        CoroutineScope(worker).launch { record(aspect, config, draft, start) }
     }
+
+    @Synchronized fun startPrepared() {
+        if (session.startPrepared()) current.value = RecordingStatus(RECORDING, previousMs)
+    }
+
+    @Synchronized fun cancelPreparation() = session.cancelPreparation()
 
     @Synchronized fun pauseRecording() {
         if (session.state != RECORDING) return
@@ -70,7 +77,10 @@ class StageVideoRecorder(
     }
 
     fun stopRecording() = finalizeRecording(export = true)
-    fun leaveStage() = finalizeRecording(export = false)
+    @Synchronized fun leaveStage() {
+        cancelPreparation()
+        finalizeRecording(export = false)
+    }
 
     @Synchronized private fun finalizeRecording(export: Boolean) {
         if (!session.transition(FINALIZING)) return
@@ -84,10 +94,12 @@ class StageVideoRecorder(
         current.value = RecordingStatus(session.state, previousMs + (clock?.elapsedRecordingMs() ?: 0))
     }
 
-    private fun record(aspect: AspectRatioPreset, config: RecordingConfig, previous: RecordingDraft?) {
+    private suspend fun record(aspect: AspectRatioPreset, config: RecordingConfig, previous: RecordingDraft?,
+                               start: Deferred<Boolean>) {
         var saved: String? = null
         var error: String? = null
         try {
+            if (start.isCompleted && !start.await()) return
             check(drafts.loadDraft(projectId) == previous) { "Recording draft changed" }
             var draft = previous ?: RecordingDraft(projectId, aspect, config, emptyList(), 0,
                 slideIndex, System.currentTimeMillis())
@@ -101,24 +113,29 @@ class StageVideoRecorder(
                 },
                 fps = draft.config.targetFps,
             )
-            CodecPipeline(writer).use { pipeline -> capture(pipeline, draft.aspectRatio, draft.config) }
-            if (exportRequested) {
+            CodecPipeline(writer).use { pipeline -> capture(pipeline, draft.aspectRatio, draft.config, start) }
+            if (start.await() && exportRequested) {
                 saved = publish(draft)
                 drafts.deleteDraft(projectId)
             }
         } catch (e: Exception) {
             error = e.message ?: "Could not save recording"
         } finally {
-            leaveStage()
             synchronized(this) {
-                clock = null
-                session.transition(IDLE)
-                current.value = RecordingStatus(lastSavedLabel = saved, errorMessage = error)
+                // A cancelled countdown may already have been replaced by a new one.
+                if (session.countdown === start) {
+                    session.cancelPreparation()
+                    finalizeRecording(export = false)
+                    clock = null
+                    session.transition(IDLE)
+                    current.value = RecordingStatus(lastSavedLabel = saved, errorMessage = error)
+                }
             }
         }
     }
 
-    private fun capture(pipeline: CodecPipeline, aspect: AspectRatioPreset, config: RecordingConfig) {
+    private suspend fun capture(pipeline: CodecPipeline, aspect: AspectRatioPreset, config: RecordingConfig,
+                                start: Deferred<Boolean>) {
         val (w, h) = config.dimensions(aspect)
         val surface = pipeline.start(config, w, h)
         val blocks = ArrayBlockingQueue<PcmBlock>(150)
@@ -146,8 +163,11 @@ class StageVideoRecorder(
             }
         }
         try {
+            if (start.isCompleted && !start.await()) return
             renderer.attachRecordingSurface(surface, w, h, timeline, config.targetFps,
                 { failure.set(it) }, { lastFrame.set(System.nanoTime()) })
+            if (!start.await()) return
+            lastFrame.set(System.nanoTime())
             synchronized(this) {
                 if (session.state != FINALIZING) {
                     clock = timeline
@@ -177,7 +197,9 @@ class StageVideoRecorder(
                 Thread.sleep(4)
             }
         } finally {
-            leaveStage()
+            synchronized(this) {
+                if (session.countdown === start) finalizeRecording(export = false)
+            }
             renderer.detachRecordingSurface()
         }
         val deadline = System.nanoTime() + 5_000_000_000L

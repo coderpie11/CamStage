@@ -55,15 +55,21 @@
 - [x] **Phase 7.5 — Pro Drawing Studio and camera handle sync** *(Drawing features device passed, handle lag carried to Phase 8)*
   - Shapes, measured multiline text, single and group movement, and synchronized camera handles.
 
-- [x] **Phase 8 — Hardware `MediaCodec` Recorder, True Pause/Resume & MP4 Export** *(USB Test #5 passed core recording on Moto G57 Power. Follow-up device checks pending.)*
+- [x] **Phase 8 — Hardware `MediaCodec` Recorder, True Pause/Resume & MP4 Export** *(Device passed — USB Tests #5 and #6 on Moto G57 Power)*
   - H.264 + AAC `MediaCodec` + `MediaMuxer` (`720p`/`1080p`, `30`/`60fps`)
   - Mid-recording orientation lock, 3-second Start/Resume countdown
   - PTS pause-offset stitching math + unit tests + automatic Gallery publication on Stop
   - Preview-only GL camera grips, single-source digital audio and private resumable recording drafts
 
-- [ ] **Phase 9 — Full Stage Integration, Settings Controls & Edge-Case Polish** *(Physical USB Test: Moto G57 Power)*
-  - End-to-end wiring of Settings preferences (quality, transitions, navigation toggles, camera border defaults)
-  - Memory, lifecycle, thermal, and audio/video sync verification on device
+- [x] **Phase 9A — Brand, studio design, live Recordings and immediate navigation** *(Code complete)*
+  - Adaptive launcher icons, Home lens logo, crimson/coral light and dark themes and compact Stage controls
+  - Published MediaStore videos with live refresh, thumbnails, details, direct playback and sharing
+  - Codec and surface preparation during the countdown with a paused capture clock
+
+- [x] **Phase 9B — Studio drawer, transition preview, camera, audio and About** *(Code complete)*
+  - Direct light/dark selection, inline recording quality, Stage Controls and four audio switches
+  - Interactive offline shader previews with explicit confirmation, camera on/off and front/back lens selection
+  - GitHub placeholder and About guide. Combined 9A + 9B physical verification is pending on Moto G57 Power.
 
 - [ ] **Phase 10 — Final Verification, Performance Audit & Release Readiness** *(Physical USB Test: Moto G57 Power)*
   - Full regression suite, APK size/ABI check (`arm64-v8a`, `armeabi-v7a`), clean documentation audit
@@ -140,7 +146,7 @@
 - The Layer 2 texture includes shapes and text behind the camera and in Gallery downloads. Selection frames, input dialog and tooltips stay in Compose. Phase 8 moved camera dots to the GL preview. Drawings remain session-only.
 - **Device passed** for Phase 7.5 drawing on Moto G57 Power per user confirmation. Shapes, text, single and marquee moves, object erasing, undo/redo and Gallery PNG downloads passed. The eight camera dots still lagged and were carried into Phase 8 Part A.
 
-## Phase 8 handoff (2026-12-13)
+## Phase 8 handoff (2026-12-13) — Device passed
 
 - USB Test #5 on Moto G57 Power passed countdown, orientation lock, three-layer MP4 output without HUD, manual pause/resume, Gallery export and 720p/1080p at 30/60 fps. The user reported camera handle drift and continuous clip echo with the mic muted.
 - The renderer reads one atomic camera snapshot per frame. Eight instanced GL quads draw only on the preview window after the composite blit when the four-sided camera is visible, unlocked and outside Draw Mode. The MP4 and PNG paths exclude the dots. The pointer surface shares the preview bounds, including the transport offset. Circular 44 dp hit radii prioritize corners, edge midpoints, then body. Preset animations remain enabled.
@@ -151,7 +157,25 @@
 - To limit losses during abrupt process death, the writer checkpoints at a video keyframe after about five seconds, waiting for the corresponding AAC boundary. A forced kill cannot finalize the open segment. Only the last published draft manifest is recoverable. A kill before the first checkpoint may leave no resumable draft.
 - Android 15 emulator verification used generated AVC and AAC from two sessions (7.1 s and 3.2 s), three private segments and a manifest reload between sessions. The joined MP4 preserved all 103 video and 482 audio samples in strict timestamp order, retained 12 video sync flags and decoded all 103 frames. At the first checkpoint, video ended at 5.000 s and audio at 5.013 s. Both handle shaders passed standalone GLSL validation. This test exercised the container and draft code with emulator codecs. Production still requires hardware AVC.
 
-## Cumulative Progress & Gap Audit (Phases 1–8)
+- **Device passed** — The user confirmed USB Test #6 on Moto G57 Power passed zero-lag preview-only eight-dot camera handles, zero-echo video clip audio, resumable multi-session drafts and Gallery MP4 export. Phase 8 was committed locally as `6b3c33d`.
+
+## Phase 9A handoff (2026-12-13) — Code complete
+
+- Created transparent cutouts from both supplied lens images, excluding the corner marks. The desktop originals remain unchanged. Both launcher XMLs reference the same gunmetal background and 108 dp foreground in mdpi through xxxhdpi. The nominal lens width is 62 dp. Every visible pixel measured within a 31.8 dp radius of center. The 256 px inner mark appears only in the Home app bar.
+- Updated the four semantic color roles to warm alabaster and slate or obsidian and gunmetal, with crimson or coral highlights and a red recording signal. Added typography, spring tab and press feedback, stacked-frame empty states, clearer slide thumbnails, tonal sheets and compact translucent Layer 4 controls. Home uses the existing `:feature:projects` module. Phase 9B replaces the original Settings layout.
+- AppContainer injects the MediaStore library. Home observes changes and queries again on resume. The query selects published MP4 files in Movies/CamStage on primary external storage in descending date order. Thumbnail loading and queries run on IO workers. Each card opens its exact content URI or launches the share chooser with a temporary read grant. Private drafts remain outside the list.
+- The old countdown triggered encoder and EGL setup at zero. A worker now prepares the codecs and surface during countdown with capture paused. A monotonic deadline removes the countdown at zero and signals the worker. Cancellation releases the pending start without publishing. Volume and edge navigation remain registered during setup, subject to existing gesture ownership and settings. The GL renderer and audio engine are unchanged.
+- Android 15 emulator checks covered both themes, the empty list, live publication of an app-owned test MP4, thumbnail and metadata, return from Photos, the share sheet, the slide editor and both navigation paths. Photos opened the exact selected video ID with video/mp4 and a temporary read grant. No share was sent. The emulator has no hardware AVC encoder, so recording-start timing still requires physical testing.
+
+## Phase 9B handoff (2026-12-13) — Code complete
+
+- Home in `:feature:projects` opens a modal drawer. Theme and Record Quality persist immediately. Stage Controls, Camera and Audio & Mic each have their own page. The four audio switches update the existing mixer preferences and preserve gain values. About shows the launcher art, installed build details and a guide to presenting and recording.
+- Transition Style uses three local slides in a dedicated OpenGL context supplied by AppContainer. It reuses the Stage shader and clock for all ten styles. Swipe, Prev, Next and style selection only change the preview. Set Transition saves the choice. Back discards it.
+- Camera settings and the Stage sheet share the master switch and lens selector. DataStore keeps the existing camera JSON key and accepts the old `enabled` field. Missing values default to on and front. Off skips CameraX binding, the camera pass and the eight handles. The renderer checks the actual lens and producer transform for mirroring and keeps the independent 180° flip. A missing lens falls back to the other lens if available.
+- Android 15 emulator checks covered both themes, inline quality selection, the GitHub notice, About, Stage Controls, all four audio preferences, the ten style buttons, swipe and Prev/Next navigation. Back preserved the original preference and Set Transition persisted the selection across a cold start.
+- With Camera off, Stage opened without a camera prompt or overlay. Enabling showed the permission request and the four-sided preview with eight dots. A rear-only emulator fell back to the rear lens when Front was requested. A second emulator with both cameras showed CameraX disconnecting the front lens and opening the rear, then disconnecting and reopening the rear as the switch changed. Physical camera orientation and hardware recording still need the combined Moto test.
+
+## Cumulative Progress & Gap Audit (Phases 1–9B)
 
 ### 1. Completed Deliverables per Phase
 - **Phase 1 — Foundation, Docs, Multi-Module Scaffold & Theme System:**
@@ -213,17 +237,29 @@
   - [x] Dual EGL output, H.264 and AAC encoder pipeline, pause stitching, muxing and Gallery publication.
   - [x] Persistent recording quality, countdown, timer, orientation lock and recording controls.
   - [x] Preview-only GL handles, 44 dp hit radii, isolated clip PCM, whole AAC input blocks and resumable project drafts with lossless MP4 stitching.
+  - [x] Device passed on Moto G57 Power in USB Tests #5 and #6.
 
-### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–8)
-- Phases 1–3 have no recorded gaps. Phases 4–7 passed their physical checks and Phase 7.5 drawing passed.
-- USB Test #5 passed the original Phase 8 recording controls and modes. Retest the preview handles, MP4 and PNG exclusions, digital echo with the mic muted, hardware AEC, A/V sync and draft lifecycle on Moto G57 Power. Include lock, background, exit, restart, both replacement choices and a long recording. The reported echo has not been reproduced or confirmed resolved on that device.
-- Abrupt process death can lose the current unfinalized interval. Normal lifecycle exits request finalization immediately.
+- **Phase 9A — Brand, studio design, live Recordings and countdown**
+  - [x] Adaptive launcher and Home-only branding, light and dark visual updates, editor and Stage HUD refinements.
+  - [x] MediaStore list, thumbnails, metadata, live refresh, playback and sharing.
+  - [x] Recording preparation during countdown, deadline timing and cancellation isolation.
+
+- **Phase 9B — Studio menu and dedicated pages**
+  - [x] Home drawer, persistent theme and recording quality, Stage Controls, four Audio & Mic switches, GitHub notice and About.
+  - [x] Three offline example slides, swipe and button navigation, all ten transition styles and explicit save.
+  - [x] Backward-compatible camera defaults, master toggle, CameraX lens selection, fallback and front-only mirroring.
+
+### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–9B)
+- Phases 1–3 have no recorded gaps. The user confirmed physical verification of Phases 4–8, including Phase 7.5 drawing and the Phase 8 follow-up.
+- Phase 8 retains the documented interruption limit. Abrupt process death can lose the open segment since the last checkpoint.
+- Phase 9A is code complete. Combined Moto verification with Phase 9B is pending. Check launcher masks, both themes, a newly recorded MP4, playback and sharing, plus edge taps and volume keys at REC 00:00 on start, resume and draft continuation. Android 10–14 were not run in this pass.
+- Phase 9B is code complete. The GitHub URL is intentionally unset until release. Verify both lenses with readable text, the 180° flip, camera-off MP4 with audio and ink, re-enabling, preview-only handles, drawer persistence and transition previews on Moto. Check memory, lifecycle, thermals and audio/video sync during the combined physical run.
 
 ### 3. Exact Total JUnit Test Count & Build Status
-- **107 of 107 JUnit tests passed** with 0 failures, 0 errors and 0 skipped.
-  - `:core:model` passed 77 tests.
+- **118 of 118 JUnit tests passed** with 0 failures, 0 errors and 0 skipped.
+  - `:core:model` passed 86 tests, including four new camera preference and mirroring tests.
   - `:core:storage` passed 8 tests.
   - `:engine:audio` passed 14 tests.
-  - `:engine:recorder` passed 8 tests.
-- **Build gate** `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain` — BUILD SUCCESSFUL in 45s, 350 actionable tasks (30 executed, 320 up-to-date).
-- Packaged APK inspection with aapt confirmed CAMERA and RECORD_AUDIO as the only Android platform permissions, plus the app-private receiver permission. No INTERNET permission. The source scan found no MediaProjection, FLAG_SECURE, Compose imports in engines or Android imports in the pure model.
+  - `:engine:recorder` passed 10 tests, including preparation, cancellation and retry checks.
+- **Build gate** `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain` — BUILD SUCCESSFUL in 40s, 350 actionable tasks (23 executed, 327 up-to-date).
+- aapt confirmed the packaged launcher and round icon references, both adaptive XMLs, five foreground densities, background color and both `ic_camstage_inner_logo` and `ic_github`. Only CAMERA and RECORD_AUDIO are requested Android platform permissions. The app-private receiver permission remains. No INTERNET or storage permissions. Source checks found no MediaProjection, FLAG_SECURE, Compose imports in engine modules or Android imports in the pure model.

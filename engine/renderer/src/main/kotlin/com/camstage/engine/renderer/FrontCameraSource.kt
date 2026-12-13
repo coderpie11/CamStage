@@ -1,5 +1,6 @@
 package com.camstage.engine.renderer
 
+import com.camstage.core.model.CameraLens
 import android.content.Context
 import android.graphics.SurfaceTexture
 import android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES
@@ -23,25 +24,39 @@ internal class FrontCameraSource(
     var feed: Feed? = null
         private set
 
-    fun bind(owner: LifecycleOwner?, rotation: Int, unavailable: () -> Unit) {
+    fun bind(owner: LifecycleOwner?, rotation: Int, lens: CameraLens, unavailable: () -> Unit) {
         preview?.let { provider?.unbind(it) }
         preview = null
         handler.post { feed = null; redraw() }
         if (owner == null) return
         val useCase = Preview.Builder().setTargetRotation(rotation).build()
         preview = useCase
-        useCase.setSurfaceProvider { request ->
-            if (!handler.post {
-                if (preview !== useCase) request.willNotProvideSurface()
-                else feed = Feed(request, rotation)
-            }) request.willNotProvideSurface()
-        }
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
             if (preview === useCase) {
                 try {
-                    provider = future.get()
-                    provider!!.bindToLifecycle(owner, CameraSelector.DEFAULT_FRONT_CAMERA, useCase)
+                    val cameras = future.get()
+                    provider = cameras
+                    val choices = listOf(lens, if (lens == CameraLens.FRONT) CameraLens.BACK else CameraLens.FRONT)
+                    for (actual in choices) {
+                        val selector = if (actual == CameraLens.FRONT) CameraSelector.DEFAULT_FRONT_CAMERA
+                            else CameraSelector.DEFAULT_BACK_CAMERA
+                        if (!runCatching { cameras.hasCamera(selector) }.getOrDefault(false)) continue
+                        useCase.setSurfaceProvider { request ->
+                            if (!handler.post {
+                                if (preview !== useCase) request.willNotProvideSurface()
+                                else feed = Feed(request, rotation, lens, actual)
+                            }) request.willNotProvideSurface()
+                        }
+                        try {
+                            cameras.bindToLifecycle(owner, selector, useCase)
+                            return@addListener
+                        } catch (_: IllegalArgumentException) {
+                            cameras.unbind(useCase)
+                        }
+                    }
+                    preview = null
+                    unavailable()
                 } catch (_: Exception) {
                     preview = null
                     unavailable()
@@ -50,7 +65,10 @@ internal class FrontCameraSource(
         }, context.mainExecutor)
     }
 
-    inner class Feed(request: SurfaceRequest, private val displayRotation: Int) {
+    inner class Feed(request: SurfaceRequest, private val displayRotation: Int,
+                     val requestedLens: CameraLens, private val actualLens: CameraLens) {
+        val mirror: Boolean
+            get() = actualLens.needsHorizontalFlip(transform[0] * transform[5] - transform[1] * transform[4])
         val id = texture(GL_TEXTURE_EXTERNAL_OES)
         private val stream = SurfaceTexture(id)
         val transform = FloatArray(16)

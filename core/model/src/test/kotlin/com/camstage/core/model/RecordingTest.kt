@@ -64,4 +64,16 @@ class RecordingTest {
         }
         assertNull(ui.hit(ui.x,ui.y,22f))
     }
+
+    @Test fun countdownEndsAtDeadlineEvenWhenTicksAreLate() {
+        val timer = RecordingCountdown(8000)
+        assertEquals(3, timer.digit(8000))
+        assertEquals(2, timer.digit(9028))
+        assertEquals(972L, timer.untilNextTickMs(9028))
+        assertEquals(1, timer.digit(10999))
+        assertEquals(1L, timer.untilNextTickMs(10999))
+        assertEquals(0, timer.digit(11000))
+        assertEquals(0L, timer.untilNextTickMs(11000))
+        assertEquals(0, timer.digit(11048))
+    }
 }

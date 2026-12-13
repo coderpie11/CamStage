@@ -2,16 +2,8 @@ package com.camstage.app.navigation
 
 import android.net.Uri
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,14 +11,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.camstage.app.di.AppContainer
@@ -36,13 +24,12 @@ import com.camstage.feature.editor.EditorScreen
 import com.camstage.feature.editor.SlideFillEditorScreen
 import com.camstage.feature.projects.AddToProjectSheet
 import com.camstage.feature.projects.ProjectsScreen
-import com.camstage.feature.settings.SettingsScreen
+import com.camstage.feature.settings.*
 import com.camstage.feature.stage.StageScreen
 import kotlinx.coroutines.launch
 
 object CamStageRoutes {
     const val PROJECTS = "projects"
-    const val SETTINGS = "settings"
     const val EDITOR = "editor/{projectId}"
     const val FILL_EDITOR_QUEUE = "fill_editor_queue/{projectId}"
     const val FILL_EDITOR_SLIDE = "fill_editor_slide/{projectId}/{slideId}"
@@ -53,25 +40,6 @@ object CamStageRoutes {
     fun fillEditorSlide(projectId: String, slideId: String): String = "fill_editor_slide/$projectId/$slideId"
     fun stage(projectId: String): String = "stage/$projectId"
 }
-
-private data class TopLevelDestination(
-    val route: String,
-    val label: String,
-    val icon: ImageVector,
-)
-
-private val topLevelDestinations = listOf(
-    TopLevelDestination(
-        route = CamStageRoutes.PROJECTS,
-        label = "Projects",
-        icon = Icons.Outlined.Folder,
-    ),
-    TopLevelDestination(
-        route = CamStageRoutes.SETTINGS,
-        label = "Settings",
-        icon = Icons.Outlined.Settings,
-    ),
-)
 
 @Composable
 fun CamStageAppShell(
@@ -84,12 +52,7 @@ fun CamStageAppShell(
     modifier: Modifier = Modifier,
 ) {
     val navController = rememberNavController()
-    val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentDestination = navBackStackEntry?.destination
-    val showBottomBar = topLevelDestinations.any { dest ->
-        currentDestination?.hierarchy?.any { it.route == dest.route } == true
-    }
-
+    val settings = appContainer.stagePreferences
     val projects by appContainer.projectVaultRepository.projects.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var isShareImporting by remember { mutableStateOf(false) }
@@ -97,72 +60,63 @@ fun CamStageAppShell(
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            if (showBottomBar) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    topLevelDestinations.forEach { destination ->
-                        val selected = currentDestination?.hierarchy?.any {
-                            it.route == destination.route
-                        } == true
-
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = destination.icon,
-                                    contentDescription = destination.label,
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = destination.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        )
-                    }
-                }
-            }
-        },
     ) { innerPadding ->
         NavHost(
             navController = navController,
             startDestination = CamStageRoutes.PROJECTS,
-            modifier = Modifier.padding(innerPadding),
+            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
         ) {
             composable(CamStageRoutes.PROJECTS) {
-                ProjectsScreen(
-                    repository = appContainer.projectVaultRepository,
-                    onOpenProject = { projectId ->
-                        navController.navigate(CamStageRoutes.editor(projectId))
-                    },
-                )
+                val drawer = rememberDrawerState(DrawerValue.Closed)
+                val drawerScope = rememberCoroutineScope()
+                val prefs by settings.preferences.collectAsStateWithLifecycle(initialValue = null)
+                ModalNavigationDrawer(drawerState = drawer, drawerContent = {
+                    ModalDrawerSheet(drawerState = drawer, drawerContainerColor = MaterialTheme.colorScheme.background,
+                        drawerContentColor = MaterialTheme.colorScheme.onSurface) {
+                        prefs?.let { saved ->
+                            StudioMenu(themeMode, onToggleTheme, saved,
+                                saveQuality = { scope.launch { settings.recording(it) } },
+                                open = { page ->
+                                    drawerScope.launch {
+                                        drawer.close()
+                                        navController.navigate("studio/${page.name}") { launchSingleTop = true }
+                                    }
+                                })
+                        }
+                    }
+                }) {
+                    ProjectsScreen(
+                        gallery = appContainer.gallery,
+                        repository = appContainer.projectVaultRepository,
+                        openMenu = { drawerScope.launch { drawer.open() } },
+                        onOpenProject = { navController.navigate(CamStageRoutes.editor(it)) },
+                    )
+                }
             }
-            composable(CamStageRoutes.SETTINGS) {
-                SettingsScreen(
-                    stageRepository = appContainer.stagePreferences,
-                    themeMode = themeMode,
-                    onToggleTheme = onToggleTheme,
-                )
+            StudioPage.entries.forEach { page ->
+                composable("studio/${page.name}") {
+                    val prefs by settings.preferences.collectAsStateWithLifecycle(initialValue = null)
+                    val back: () -> Unit = { navController.popBackStack() }
+                    StudioPageLayout(page, back) {
+                        val saved = prefs ?: return@StudioPageLayout
+                        when (page) {
+                            StudioPage.CONTROLS -> StageControlSettings(saved,
+                                edgeTap = { scope.launch { settings.edgeTap(it) } },
+                                volumeKeys = { scope.launch { settings.volumeKeys(it) } })
+                            StudioPage.CAMERA -> CameraSettings(saved.cameraConfig) {
+                                scope.launch { settings.camera(it) }
+                            }
+                            StudioPage.AUDIO -> AudioSettings(saved.audioConfig) {
+                                scope.launch { settings.audio(it) }
+                            }
+                            StudioPage.TRANSITIONS -> TransitionSettings(saved.selectedTransition,
+                                save = settings::transition, done = back) { slides, frame ->
+                                TransitionSurface(appContainer, slides, frame)
+                            }
+                            StudioPage.ABOUT -> AboutCamStage(com.camstage.app.R.drawable.ic_launcher_foreground)
+                        }
+                    }
+                }
             }
             composable(
                 route = CamStageRoutes.EDITOR,

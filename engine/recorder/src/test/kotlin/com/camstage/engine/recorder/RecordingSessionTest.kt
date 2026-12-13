@@ -4,8 +4,37 @@ import com.camstage.core.model.*
 import com.camstage.core.model.RecordingState.*
 import org.junit.Assert.*
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class RecordingSessionTest {
+    @Test fun preparationDoesNotRecordBeforeZeroAndStartIsOneShot() = runBlocking {
+        val session = RecordingSession()
+        val start = session.prepare()!!
+        assertEquals(IDLE, session.state)
+        assertFalse(start.isCompleted)
+        assertNull(session.prepare())
+        assertTrue(session.startPrepared())
+        session.cancelPreparation()
+        assertTrue(start.await())
+        assertEquals(RECORDING, session.state)
+        assertFalse(session.startPrepared())
+        assertTrue(session.transition(FINALIZING))
+        assertTrue(session.transition(IDLE))
+        assertNull(session.countdown)
+    }
+
+    @Test fun cancellingReleasesWorkerAndIsolatesRapidRetry() = runBlocking {
+        val session = RecordingSession()
+        val first = session.prepare()!!
+        session.cancelPreparation()
+        assertFalse(session.startPrepared())
+        val second = session.prepare()!!
+        assertFalse(first.await())
+        assertFalse(second.isCompleted)
+        assertTrue(session.startPrepared())
+        assertTrue(second.await())
+    }
+
     @Test fun exactLandscapeAndPortraitDimensions() {
         for (resolution in RecordingResolution.entries) {
             val c = RecordingConfig(resolution)

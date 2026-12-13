@@ -1,5 +1,6 @@
 package com.camstage.feature.stage
 
+import androidx.compose.foundation.border
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.foundation.background
@@ -139,16 +140,17 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
     var targetSnap by remember { mutableStateOf<CameraOverlayConfig?>(null) }
     var snapping by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
-    val active = granted && available && config.enabled
-    LaunchedEffect(config.enabled) {
-        if (config.enabled && !granted && !asked) {
+    val active = granted && available && config.isCameraEnabled
+    LaunchedEffect(config.isCameraEnabled) {
+        if (config.isCameraEnabled && !granted && !asked) {
             asked = true
             launcher.launch(permission)
         }
     }
-    DisposableEffect(renderer, active, owner, rotation) {
-        if (active) renderer.bindCamera(owner, rotation) { available = false }
-        onDispose { if (active) renderer.bindCamera(null, rotation) {} }
+    val lens = config.cameraLens
+    DisposableEffect(renderer, active, owner, rotation, lens) {
+        if (active) renderer.bindCamera(owner, rotation, lens) { available = false }
+        onDispose { if (active) renderer.bindCamera(null, rotation, lens) {} }
     }
     LaunchedEffect(renderer) { renderer.cameraStyle(config, fade) }
     fun updateCamera(next: CameraOverlayConfig, background: Float = fade) {
@@ -240,13 +242,24 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
         }
         if (showDeck) VideoDeck(renderer, slide.id,
             Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp))
-        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color.Black.copy(alpha=.55f)).padding(horizontal=8.dp),
+        Row(Modifier.align(Alignment.TopCenter).padding(horizontal = 8.dp, vertical = 4.dp)
+            .widthIn(max = 520.dp).fillMaxWidth()
+            .background(Color(0xCD13151B), MaterialTheme.shapes.extraLarge)
+            .border(1.dp, Color.White.copy(.12f), MaterialTheme.shapes.extraLarge)
+            .padding(horizontal = 4.dp),
             horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-            StageTextButton("Exit stage", exit) { Text("‹ Exit",color=Color.White) }
-            Text("${if (count == 0) 0 else current + 1} / $count",color=Color.White)
+            StageTextButton("Exit stage", exit) {
+                Icon(Icons.Outlined.ChevronLeft, null, tint = Color.White)
+                Text("Exit", color = Color.White)
+            }
+            Text("${if (count == 0) 0 else current + 1} / $count", color = Color.White,
+                style = MaterialTheme.typography.labelLarge)
             var menu by remember { mutableStateOf(false) }
             Box {
-                StageTextButton("Change slide transition", {menu=true}) { Text(style.displayName,color=Color.White) }
+                StageTextButton("Change slide transition", { menu = true }) {
+                    Text(style.displayName, color = Color.White, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
                 DropdownMenu(menu,{menu=false}) { TransitionType.entries.forEach {
                     DropdownMenuItem(text={Text(it.displayName)},onClick={ style=it;menu=false })
                 } }
@@ -256,7 +269,8 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
             AnnotationToolbar(ink, Modifier.align(Alignment.BottomCenter).padding(6.dp))
         }
         if (!ink.drawing) Row(Modifier.align(Alignment.BottomCenter).padding(8.dp)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = .86f), MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .93f), MaterialTheme.shapes.extraLarge)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.extraLarge)
             .horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically) {
             RecordingButtons(recording)
@@ -293,9 +307,9 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
                     }
                 }
             } else {
-                StageTextButton("Enable front camera", {
+                StageTextButton("Enable camera", {
                     available = true
-                    updateCamera(config.copy(enabled = true))
+                    updateCamera(config.copy(isCameraEnabled = true))
                     saveCamera(config)
                     if (!granted) {
                         asked = true
@@ -308,10 +322,14 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
         RecordingOverlay(recording, ink.drawing)
         error?.let { Text(it, color = Color.White) }
         if (video) VideoError(renderer, slide.id)
-        if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false }) {
+        if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer) {
             Column(Modifier.fillMaxWidth().fillMaxHeight(.45f).verticalScroll(rememberScrollState()).padding(16.dp)) {
                 com.camstage.core.theme.CameraControls(config) { updated ->
                     snapping?.cancel()
+                    if (updated.cameraLens != config.cameraLens || updated.isCameraEnabled != config.isCameraEnabled) {
+                        available = true
+                    }
                     updateCamera(CameraLayoutMath.bounded(updated, ratio))
                     saveCamera(config)
                 }

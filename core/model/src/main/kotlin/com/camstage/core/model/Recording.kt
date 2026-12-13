@@ -62,3 +62,14 @@ class RecordingTimelineClock(val startTimeNs: Long = System.nanoTime()) {
 
     @Synchronized fun isPaused() = pauseStartedNs != null
 }
+
+/** Recompute each tick against one monotonic deadline, even after a late UI frame. */
+class RecordingCountdown(startMs: Long) {
+    private val deadlineMs = startMs + 3000L
+
+    fun digit(nowMs: Long): Int =
+        ((deadlineMs - nowMs).coerceIn(0L, 3000L) + 999L).toInt() / 1000
+
+    fun untilNextTickMs(nowMs: Long): Long =
+        if (digit(nowMs) == 0) 0L else deadlineMs - nowMs - (digit(nowMs) - 1) * 1000L
+}

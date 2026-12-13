@@ -81,7 +81,10 @@ internal fun DrawingSurface(ink: StageAnnotations, slideId: String) {
 internal fun AnnotationToolbar(ink: StageAnnotations, modifier: Modifier) {
     val history = ink.history
     if (history.active != null || ink.selecting || ink.anchor != null) return
-    Surface(modifier, shape = MaterialTheme.shapes.large, tonalElevation = 4.dp) {
+    Surface(modifier, shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .94f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(horizontal = 6.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 for (tool in AnnotationTool.entries) {

@@ -1,6 +1,7 @@
 package com.camstage.engine.renderer
 
 import android.view.Surface
+import com.camstage.core.model.CameraLens
 import com.camstage.core.model.RecordingTimelineClock
 import com.camstage.core.model.AnnotationHistory
 import com.camstage.core.model.AspectRatioPreset
@@ -29,7 +30,7 @@ interface DualSurfaceStageRenderer {
     fun setAnnotations(slideId: String, ink: AnnotationHistory)
     fun mergedSlide(slideId: String, ready: (android.graphics.Bitmap?) -> Unit)
     fun setOverlayLayers(annotation: StageLayer?, camera: StageLayer?)
-    fun bindCamera(owner: LifecycleOwner?, rotation: Int, unavailable: () -> Unit)
+    fun bindCamera(owner: LifecycleOwner?, rotation: Int, lens: CameraLens, unavailable: () -> Unit)
     fun setDrawMode(drawing: Boolean)
     fun cameraStyle(config: CameraOverlayConfig, backgroundFade: Float)
     fun toggleVideo(slideId: String)

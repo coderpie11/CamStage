@@ -14,7 +14,7 @@ uniform sampler2D backdrop;
 uniform mat4 transform;
 uniform vec2 center, crop, halfSize;
 uniform int sides;
-uniform float flip;
+uniform float flip, mirrorX;
 uniform float radius, thickness, phase, fade;
 uniform vec3 firstColor, secondColor, thirdColor, matte;
 uniform int mode, rotation, blurred;
@@ -39,6 +39,7 @@ void main() {
         return;
     }
     vec2 v = p / (2.*halfSize);
+    v.x *= mirrorX;
     if (rotation == 1) v = vec2(v.y,-v.x);
     if (rotation == 2) v = -v;
     if (rotation == 3) v = vec2(-v.y,v.x);
@@ -65,7 +66,7 @@ internal class CameraPass {
     fun render(feed: FrontCameraSource.Feed, config: CameraOverlayConfig, master: StageCompositeFbo,
                blur: Program, temp: StageCompositeFbo, background: StageCompositeFbo,
                fade: Float, hasSlide: Boolean, time: Long): Boolean {
-        if (!config.enabled || !feed.update()) return false
+        if (!config.isCameraEnabled || !feed.update()) return false
         val useBlur = hasSlide && fade > 0 && config.fullScreenBackground == FullScreenCameraBackground.BLURRED_CURRENT_SLIDE
         if (useBlur) {
             blur.use()
@@ -98,6 +99,7 @@ internal class CameraPass {
         glUniform2f(shader.loc("halfSize"), hw, hh)
         glUniform1i(shader.loc("sides"), config.polygonSides)
         glUniform1f(shader.loc("flip"), if (config.rotationDegrees == 180f) -1f else 1f)
+        glUniform1f(shader.loc("mirrorX"), if (feed.mirror) -1f else 1f)
         glUniform1i(shader.loc("rotation"), feed.rotation)
         glUniform2f(shader.loc("center"), box?.x ?: circle.x, master.height - (box?.y ?: circle.y))
         glUniform1f(shader.loc("radius"), circle.radius)

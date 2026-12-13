@@ -88,7 +88,7 @@ class DualSurfaceStageRendererImpl(
     private var annotation: StageLayer? = null
     private var camera: StageLayer? = null
     @Volatile private var closed=false
-    private val front = FrontCameraSource(context, handler) { if (!closed) request() }
+    private val cameraSource = FrontCameraSource(context, handler) { if (!closed) request() }
     private var handles: CameraHandlesPass? = null
     @Volatile private var drawing = false
 
@@ -106,8 +106,8 @@ class DualSurfaceStageRendererImpl(
     private var capture: Capture? = null
     private val released = CountDownLatch(1)
 
-    override fun bindCamera(owner: androidx.lifecycle.LifecycleOwner?, rotation: Int, unavailable: () -> Unit) {
-        if (!closed) front.bind(owner, rotation, unavailable)
+    override fun bindCamera(owner: androidx.lifecycle.LifecycleOwner?, rotation: Int, lens: CameraLens, unavailable: () -> Unit) {
+        if (!closed) cameraSource.bind(owner, rotation, lens, unavailable)
     }
 
     override fun cameraStyle(config: CameraOverlayConfig, backgroundFade: Float) {
@@ -327,9 +327,11 @@ class DualSurfaceStageRendererImpl(
         }
         drawInk(master)
         annotation?.render(master.width,master.height,time); master.bind()
-        camera?.render(master.width,master.height,time)
         val (config, fade) = liveCamera.get()
-        val cameraDrawn = front.feed?.let { feed ->
+        if (config.isCameraEnabled) camera?.render(master.width,master.height,time)
+        val cameraDrawn = cameraSource.feed?.takeIf {
+            config.isCameraEnabled && it.requestedLens == config.cameraLens
+        }?.let { feed ->
             val pass = cameraPass ?: CameraPass().also { cameraPass = it }
             pass.render(feed, config, master, blur, horizontal!!, blurred!!, fade, slide != null, time)
         }
@@ -362,7 +364,7 @@ class DualSurfaceStageRendererImpl(
             }
         }
         egl.current()
-        val movingRing = front.feed != null && config.enabled && config.borderWidthFraction > 0 &&
+        val movingRing = cameraSource.feed != null && config.isCameraEnabled && config.borderWidthFraction > 0 &&
             config.borderMode == CameraBorderMode.ANIMATED_RGB
         val animate = p < 1 || media?.isAnimated == true || media?.playing == true || camera != null || movingRing
         val now = System.nanoTime()
@@ -374,7 +376,7 @@ class DualSurfaceStageRendererImpl(
         if(closed)return
         closed=true
         clipPlaying(false)
-        front.bind(null, 0) {}
+        cameraSource.bind(null, 0, CameraLens.FRONT) {}
         handler.post {
             try {
                 inkLayer?.release()

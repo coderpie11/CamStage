@@ -18,6 +18,8 @@ import com.camstage.core.storage.vault.VaultPaths
  */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
+    val gallery by lazy { com.camstage.core.storage.vault.GalleryRecordings(appContext.contentResolver) }
+
     fun downloadSlide(image: android.graphics.Bitmap) =
         com.camstage.core.storage.vault.exportMergedSlide(appContext.contentResolver, image)
 
@@ -32,6 +34,9 @@ class AppContainer(context: Context) {
     fun createRecorder(projectId: String, renderer: com.camstage.engine.renderer.DualSurfaceStageRenderer,
                        mixer: com.camstage.engine.audio.DualAudioMixerEngine) =
         com.camstage.engine.recorder.StageVideoRecorder(appContext, renderer, mixer, projectId, drafts, recordingWorker)
+    fun createTransitionPreview(slides: List<android.graphics.Bitmap>) =
+        com.camstage.engine.renderer.TransitionPreviewRenderer(slides)
+
     fun createRenderer(mixer: com.camstage.engine.audio.DualAudioMixerEngine, onError: (String)->Unit): com.camstage.engine.renderer.DualSurfaceStageRenderer =
         com.camstage.engine.renderer.DualSurfaceStageRendererImpl(appContext, mixer::newClipProcessor, mixer::flushClip, mixer::setClipPlaying, onError)
 

@@ -62,7 +62,9 @@ internal fun VideoDeck(renderer: DualSurfaceStageRenderer, id: String, modifier:
     val end = state.durationMs
     val position = scrub?.toLong() ?: state.positionMs
     Surface(modifier.widthIn(max = 440.dp).fillMaxWidth(.94f), shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = .9f)) {
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .93f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StageIconButton("Back five seconds", { renderer.seekVideoBy(-5000) }, enabled = end > 0) {

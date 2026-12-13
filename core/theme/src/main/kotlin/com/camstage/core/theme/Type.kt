@@ -10,19 +10,21 @@ val CamStageTypography = Typography(
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 24.sp,
+        fontSize = 28.sp,
         lineHeight = 32.sp,
-        letterSpacing = (-0.25).sp,
+        letterSpacing = (-0.75).sp,
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
+        fontSize = 22.sp,
+        letterSpacing = (-0.45).sp,
         lineHeight = 28.sp,
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.2).sp,
         fontSize = 16.sp,
         lineHeight = 24.sp,
     ),
@@ -38,6 +40,7 @@ val CamStageTypography = Typography(
         fontSize = 14.sp,
         lineHeight = 20.sp,
     ),
+    labelLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,

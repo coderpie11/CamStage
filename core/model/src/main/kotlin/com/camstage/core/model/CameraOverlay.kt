@@ -25,12 +25,25 @@ enum class FullScreenCameraBackground(val argb: Long) {
 }
 
 @Serializable
+enum class CameraLens {
+    FRONT, BACK;
+
+    // SurfaceTexture's normal top-left to GL conversion reverses Y. A positive
+    // determinant means the producer has applied a second reflection already.
+    fun needsHorizontalFlip(textureDeterminant: Float): Boolean =
+        (this == FRONT) != (textureDeterminant > 0f)
+}
+
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+@Serializable
 data class CameraOverlayConfig(
     val polygonSides: Int = 0,
     val boxWidthFraction: Float = .36f,
     val boxHeightFraction: Float = .36f,
     val rotationDegrees: Float = 0f,
-    val enabled: Boolean = true,
+    @kotlinx.serialization.json.JsonNames("enabled")
+    val isCameraEnabled: Boolean = true,
+    val cameraLens: CameraLens = CameraLens.FRONT,
     val preset: CameraSnapPreset = CameraSnapPreset.BOTTOM_RIGHT,
     val centerX: Float = .78f,
     val centerY: Float = .80f,
@@ -75,7 +88,7 @@ data class StageViewport(val width: Float, val height: Float, val left: Float = 
     fun cameraHit(config: CameraOverlayConfig, x: Float, y: Float, grip: Float): Pair<Int, Int>? {
         val px = x - left
         val py = y - top
-        if (!config.enabled || config.isLocked || px !in 0f..width || py !in 0f..height) return null
+        if (!config.isCameraEnabled || config.isLocked || px !in 0f..width || py !in 0f..height) return null
         if (config.polygonSides == 4) {
             CameraLayoutMath.stageViewportRect(config, width, height).hit(px, py, grip)?.let { return it }
         }
@@ -167,7 +180,7 @@ object CameraLayoutMath {
         val c = bounded(config, stageAspectRatio)
         val dx = (normX - c.centerX) * maxOf(1f, stageAspectRatio)
         val dy = (normY - c.centerY) / minOf(1f, stageAspectRatio)
-        if (!c.enabled) return false
+        if (!c.isCameraEnabled) return false
         if (c.polygonSides == 4) return abs(normX - c.centerX) <= c.boxWidthFraction/2 &&
             abs(normY - c.centerY) <= c.boxHeightFraction/2
         return signedDistance(dx, -dy, c.radiusFraction, c.polygonSides, c.rotationDegrees == 180f) <= 0f

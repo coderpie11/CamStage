@@ -47,7 +47,7 @@ class CameraLayoutTest {
             assertTrue(hit(dx,0f))
             assertTrue(hit(0f,dy))
             assertFalse(hit(dx,dy))
-            assertFalse(CameraLayoutMath.isPointInsideCamera(.78f,.8f,default.copy(enabled=false),aspect))
+            assertFalse(CameraLayoutMath.isPointInsideCamera(.78f,.8f,default.copy(isCameraEnabled=false),aspect))
         }
     }
 

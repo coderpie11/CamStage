@@ -4,6 +4,8 @@ import android.content.pm.ActivityInfo
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -24,8 +26,11 @@ import com.camstage.engine.recorder.StageVideoRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 internal class RecordingControls(val recorder: StageVideoRecorder) {
+    val states = recorder.status.map { it.state }.distinctUntilChanged()
     var countdown by mutableIntStateOf(0)
     var running by mutableStateOf(false)
     var foreground by mutableStateOf(false)
@@ -36,6 +41,7 @@ internal class RecordingControls(val recorder: StageVideoRecorder) {
     var resolving by mutableStateOf(false)
 
     fun cancel() {
+        recorder.cancelPreparation()
         continuing = null
         startRequested = false
         running = false
@@ -48,7 +54,7 @@ internal fun rememberRecordingControls(recorder: StageVideoRecorder, ink: StageA
                                       aspect: AspectRatioPreset, config: RecordingConfig,
                                       restoreSlide: (Int) -> Unit): RecordingControls {
     val controls = remember(recorder) { RecordingControls(recorder) }
-    val status by recorder.status.collectAsState()
+    val state by controls.states.collectAsState(recorder.status.value.state)
     val activity = LocalActivity.current
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -61,8 +67,8 @@ internal fun rememberRecordingControls(recorder: StageVideoRecorder, ink: StageA
             controls.prompt = null
         }
     }
-    LaunchedEffect(controls.foreground, controls.checkDraft, status.state, controls.resolving) {
-        if (!controls.foreground || !controls.checkDraft || controls.resolving || status.state != IDLE)
+    LaunchedEffect(controls.foreground, controls.checkDraft, state, controls.resolving) {
+        if (!controls.foreground || !controls.checkDraft || controls.resolving || state != IDLE)
             return@LaunchedEffect
         try {
             val draft = recorder.loadDraft()
@@ -105,7 +111,7 @@ internal fun rememberRecordingControls(recorder: StageVideoRecorder, ink: StageA
             }
         })
     }
-    if (controls.running || status.state != IDLE) {
+    if (controls.running || state != IDLE || recorder.status.value.state != IDLE) {
         DisposableEffect(activity) {
             val previous = activity?.requestedOrientation
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
@@ -115,15 +121,25 @@ internal fun rememberRecordingControls(recorder: StageVideoRecorder, ink: StageA
     LaunchedEffect(controls.running) {
         if (!controls.running) return@LaunchedEffect
         val from = recorder.status.value.state
-        for (i in 3 downTo 1) {
-            controls.countdown = i
-            delay(1000)
+        val timer = RecordingCountdown(android.os.SystemClock.uptimeMillis())
+        if (from == IDLE) recorder.prepareRecording(aspect, config, controls.continuing)
+        try {
+            while (controls.running) {
+                val now = android.os.SystemClock.uptimeMillis()
+                controls.countdown = timer.digit(now)
+                if (controls.countdown == 0) break
+                delay(timer.untilNextTickMs(now))
+            }
+            // No exit animation or pointer interception at zero. Signal the worker
+            // without waiting for its codec, GL or storage work.
+            controls.countdown = 0
+            if (controls.running && from == recorder.status.value.state) {
+                if (from == PAUSED) recorder.resumeRecording()
+                else if (from == IDLE) recorder.startPrepared()
+            }
+        } finally {
+            controls.cancel()
         }
-        if (controls.running && from == recorder.status.value.state) {
-            if (from == PAUSED) recorder.resumeRecording()
-            else if (from == IDLE) recorder.startRecording(aspect, config, controls.continuing)
-        }
-        controls.cancel()
     }
     LaunchedEffect(recorder) {
         recorder.status.collect { result ->
@@ -141,8 +157,8 @@ internal fun rememberRecordingControls(recorder: StageVideoRecorder, ink: StageA
 @Composable
 internal fun RecordingButtons(controls: RecordingControls) {
     val recorder = controls.recorder
-    val status by recorder.status.collectAsState()
-    val idle = status.state == IDLE
+    val state by controls.states.collectAsState(recorder.status.value.state)
+    val idle = state == IDLE
     val label = when {
         controls.running -> "Cancel countdown"
         idle -> "Start recording"
@@ -157,12 +173,12 @@ internal fun RecordingButtons(controls: RecordingControls) {
             }
             else -> recorder.stopRecording()
         }
-    }, enabled = status.state != FINALIZING && !controls.resolving && !(idle && controls.checkDraft)) {
+    }, enabled = state != FINALIZING && !controls.resolving && !(idle && controls.checkDraft)) {
         Icon(if (idle && !controls.running) Icons.Outlined.FiberManualRecord else Icons.Outlined.Stop,
             label, tint = RecordingActiveRed, modifier = Modifier.size(32.dp))
     }
-    if (!controls.running && (status.state == RECORDING || status.state == PAUSED)) {
-        val paused = status.state == PAUSED
+    if (!controls.running && (state == RECORDING || state == PAUSED)) {
+        val paused = state == PAUSED
         val action = if (paused) "Resume recording" else "Pause recording"
         StageIconButton(action, {
             if (paused) controls.running = true else recorder.pauseRecording()
@@ -173,26 +189,29 @@ internal fun RecordingButtons(controls: RecordingControls) {
 @Composable
 internal fun BoxScope.RecordingOverlay(controls: RecordingControls, drawing: Boolean) {
     val status by controls.recorder.status.collectAsState()
+    val state = status.state
     if (controls.resolving) {
         CircularProgressIndicator(Modifier.align(Alignment.Center))
     }
     if (controls.countdown > 0) {
-        Text(controls.countdown.toString(), color = Color.White, style = MaterialTheme.typography.displayLarge,
-            modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = .72f),
-                MaterialTheme.shapes.extraLarge).padding(24.dp))
+        Box(Modifier.align(Alignment.Center).size(104.dp)
+            .background(Color(0xD615171E), CircleShape)
+            .border(2.dp, RecordingActiveRed, CircleShape), contentAlignment = Alignment.Center) {
+            Text(controls.countdown.toString(), color = Color.White, style = MaterialTheme.typography.displayLarge)
+        }
     }
-    if (status.state != IDLE || (drawing && controls.running)) {
-        Surface(Modifier.align(Alignment.TopCenter).padding(top = 52.dp),
-            shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface.copy(alpha = .94f)) {
+    if (state != IDLE || (drawing && controls.running)) {
+        Surface(Modifier.align(Alignment.TopCenter).padding(top = 58.dp),
+            shape = MaterialTheme.shapes.extraLarge, color = Color(0xEB15171E), contentColor = Color.White) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val text = when (status.state) {
+                val text = when (state) {
                     RECORDING -> "REC " + formatDurationMs(status.elapsedMs)
                     PAUSED -> "PAUSED " + formatDurationMs(status.elapsedMs)
                     FINALIZING -> "Saving…"
                     IDLE -> "Starting…"
                 }
                 Text(text, Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                    color = if (status.state == RECORDING) RecordingActiveRed else MaterialTheme.colorScheme.onSurface,
+                    color = if (state == RECORDING) com.camstage.core.theme.DarkCoral else Color.White,
                     style = MaterialTheme.typography.labelLarge)
                 if (drawing) RecordingButtons(controls)
             }

@@ -1,5 +1,9 @@
 package com.camstage.feature.editor
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -178,29 +182,14 @@ fun EditorScreen(
                     }
                 },
                 title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = project?.name ?: "Editor",
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
+                    Column {
+                        Text(project?.name ?: "Editor", style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                         project?.let { doc ->
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                            ) {
-                                Text(
-                                    text = doc.aspectRatio.shortBadge,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
-                            }
+                            val count = displaySlides.size
+                            Text("${doc.aspectRatio.shortBadge}   •   $count " + if (count == 1) "slide" else "slides",
+                                style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 },
@@ -282,6 +271,7 @@ fun EditorScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
                         .padding(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -289,9 +279,9 @@ fun EditorScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         Column(
                             modifier = Modifier
@@ -301,13 +291,13 @@ fun EditorScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Text(
-                                text = "Slide Array is Empty",
-                                style = MaterialTheme.typography.titleMedium,
+                                text = "Add your first slide",
+                                style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center,
                             )
                             Text(
-                                text = "Tap \"Add Media\" to copy photos, animated GIFs, or videos into this project's local vault without touching your originals.",
+                                text = "Choose photos, GIFs or videos for your project. Your originals stay in Gallery.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -540,6 +530,8 @@ private fun SlideSequenceCard(
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
+    val lift by animateFloatAsState(if (isDragging) 1.02f else 1f,
+        spring(stiffness = 650f), label = "Lift slide")
     val latestDragStart by androidx.compose.runtime.rememberUpdatedState(onDragStart)
     val latestDragDelta by androidx.compose.runtime.rememberUpdatedState(onDragDelta)
     val latestDragEnd by androidx.compose.runtime.rememberUpdatedState(onDragEnd)
@@ -551,17 +543,18 @@ private fun SlideSequenceCard(
             .onSizeChanged { size -> onMeasuredHeight(size.height.toFloat()) }
             .graphicsLayer {
                 translationY = dragTranslationY
-                scaleX = if (isDragging) 1.02f else 1.0f
-                scaleY = if (isDragging) 1.02f else 1.0f
+                scaleX = lift
+                scaleY = lift
             }
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isDragging) 7.dp else 1.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
         border = BorderStroke(
             width = if (isDragging) 2.dp else 1.dp,
-            color = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+            color = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
         ),
     ) {
         Row(
@@ -594,41 +587,25 @@ private fun SlideSequenceCard(
                 )
             }
 
-            // Bold 0-based index badge
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(34.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = index.toString(),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+            // Keep the sequence number on the thumbnail, leaving room for the filename.
+            Box {
+                AsyncImage(
+                    model = remember(mediaFile.absolutePath) {
+                        ImageRequest.Builder(context).data(mediaFile).crossfade(false).build()
+                    },
+                    imageLoader = imageLoader,
+                    contentDescription = slide.originalFileName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(74.dp, 86.dp).clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                )
+                Surface(Modifier.padding(4.dp), shape = RoundedCornerShape(7.dp),
+                    color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                    Text(index.toString(), Modifier.padding(7.dp, 3.dp),
+                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 }
             }
-
-            Spacer(modifier = Modifier.width(10.dp))
-
-            // Local Thumbnail via Coil
-            AsyncImage(
-                model = remember(mediaFile.absolutePath) {
-                    ImageRequest.Builder(context)
-                        .data(mediaFile)
-                        .crossfade(false)
-                        .build()
-                },
-                imageLoader = imageLoader,
-                contentDescription = slide.originalFileName,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.background),
-            )
-
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(Modifier.width(12.dp))
 
             // Slide metadata & badges
             Column(
@@ -637,7 +614,7 @@ private fun SlideSequenceCard(
             ) {
                 Text(
                     text = slide.originalFileName,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -667,7 +644,7 @@ private fun SlideSequenceCard(
 
                     if (slide.widthPx > 0 && slide.heightPx > 0) {
                         Text(
-                            text = "${slide.widthPx}×${slide.heightPx}",
+                            text = "${slide.widthPx}×${slide.heightPx}", maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
