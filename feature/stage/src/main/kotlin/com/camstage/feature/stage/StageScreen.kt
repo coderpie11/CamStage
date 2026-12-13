@@ -38,12 +38,22 @@ import java.io.File
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
+    downloadSlide: (android.graphics.Bitmap) -> Unit,
     saveCamera: (CameraOverlayConfig) -> Unit,
     createRenderer: ((String)->Unit)->DualSurfaceStageRenderer, resolveFile: (String)->File,
     registerVolume: (((Boolean)->Unit)?)->Unit, exit: ()->Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val renderer = remember(project.id) { createRenderer { error=it } }
-    DisposableEffect(renderer) { onDispose { renderer.release() } }
+    val context = LocalContext.current
+    val ink = remember(renderer) {
+        StageAnnotations(project.aspectRatio, downloadSlide, renderer, context.applicationContext)
+    }
+    DisposableEffect(renderer) {
+        onDispose {
+            ink.exit()
+            renderer.release()
+        }
+    }
     val count=project.slides.size
     var index by rememberSaveable(project.id) { mutableIntStateOf(0) }
     var direction by remember { mutableIntStateOf(1) }
@@ -51,7 +61,11 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
     val navigate: (Boolean)->Unit = { forward ->
         val state=StageNavigator(count,index.coerceIn(0,maxOf(0,count-1)))
         val target=if(forward)state.next() else state.previous()
-        if(target!=state){ direction=target.direction; index=target.index }
+        if (target != state) {
+            ink.commit()
+            direction = target.direction
+            index = target.index
+        }
     }
     val latest by rememberUpdatedState(navigate)
     DisposableEffect(prefs.enableVolumeKeyNavigation) {
@@ -74,9 +88,11 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
         onDispose { renderer.playbackListener(null) }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { renderer.pauseVideo() }
-    LaunchedEffect(renderer,slide) { error = null; slide?.let { renderer.showSlide(it,resolveFile(it.relativeMediaPath),direction) } }
+    LaunchedEffect(renderer, slide) {
+        error = null
+        if (slide != null) ink.show(slide, resolveFile(slide.relativeMediaPath), direction)
+    }
     val ratio = aspect.widthRatio.toFloat() / aspect.heightRatio
-    val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val rotation = LocalView.current.display?.rotation ?: 0
     val permission = android.Manifest.permission.CAMERA
@@ -129,7 +145,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
                     override fun surfaceDestroyed(holder:SurfaceHolder) = renderer.detachPreviewSurface()
                 })
             } },modifier=Modifier.fillMaxSize())
-            if (active && !config.isLocked && config.polygonSides == 4) {
+            if (!ink.drawing && active && !config.isLocked && config.polygonSides == 4) {
                 Canvas(Modifier.fillMaxSize()) {
                     for (i in -1..1) for (j in -1..1) {
                         if (i == 0 && j == 0) continue
@@ -141,7 +157,8 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
                 }
             }
             // Decide ownership on first contact and keep it for the entire gesture.
-            Box(Modifier.fillMaxSize().pointerInput(active, config.isLocked, prefs.enableEdgeTapNavigation, ratio) {
+            if (ink.drawing && slide != null) DrawingSurface(ink, slide.id)
+            else Box(Modifier.fillMaxSize().pointerInput(active, config.isLocked, prefs.enableEdgeTapNavigation, ratio) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val w = size.width.toFloat()
@@ -207,9 +224,15 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
                 } }
             }
         }
-        Row(Modifier.align(Alignment.BottomCenter).padding(8.dp)
+        if (ink.drawing) {
+            AnnotationToolbar(ink, Modifier.align(Alignment.BottomCenter).padding(6.dp))
+        }
+        if (!ink.drawing) Row(Modifier.align(Alignment.BottomCenter).padding(8.dp)
             .background(MaterialTheme.colorScheme.surface.copy(alpha = .86f), MaterialTheme.shapes.large),
             verticalAlignment = Alignment.CenterVertically) {
+            IconButton(ink::toggle, enabled = slide != null) {
+                Icon(Icons.Outlined.Edit, "Draw mode")
+            }
             if (slide?.mediaType == MediaType.VIDEO) {
                 IconButton({ renderer.toggleVideo(slide.id) }) {
                     Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,

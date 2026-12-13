@@ -103,6 +103,7 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
     }
     private fun targetsReset() {
         listOf(composite,from,to,horizontal,blurred).forEach { it?.release() }
+        displayed = null
         composite=null; from=null; to=null; horizontal=null; blurred=null; start=-1000
     }
     private fun targets() {
@@ -113,7 +114,47 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
         horizontal=StageCompositeFbo(maxOf(1,w/4),maxOf(1,h/4))
         blurred=StageCompositeFbo(maxOf(1,w/4),maxOf(1,h/4))
     }
-    override fun showSlide(item:SlideItem,file:File,direction:Int)=post {
+    private var inkLayer: AnnotationLayerRenderer? = null
+    private var annotations = AnnotationHistory()
+
+    override fun setAnnotations(slideId: String, ink: AnnotationHistory) = post {
+        if (media?.item?.id == slideId) {
+            annotations = ink
+            request()
+        }
+    }
+
+    private fun drawInk(target: StageCompositeFbo) {
+        if (annotations.cursor == 0 && annotations.active == null) return
+        val layer = inkLayer ?: AnnotationLayerRenderer().also { inkLayer = it }
+        layer.render(annotations, target.width, target.height)
+    }
+
+    private var displayed: SlideMedia? = null
+
+    override fun mergedSlide(slideId: String, ready: (android.graphics.Bitmap?) -> Unit) = post {
+        val source = media
+        val target = to
+        if (source == null || displayed !== source || source.item.id != slideId || target == null) {
+            ready(null)
+            return@post
+        }
+        // Reuse the last presented texture. Do not tick GIF or latch another video frame.
+        val bitmap = try {
+            layerOne(source, target, advance = false)
+            drawInk(target)
+            val pixels = java.nio.ByteBuffer.allocateDirect(target.width * target.height * 4)
+            glReadPixels(0, 0, target.width, target.height, GL_RGBA, GL_UNSIGNED_BYTE, pixels)
+            check(glGetError() == GL_NO_ERROR)
+            android.graphics.Bitmap.createBitmap(target.width, target.height,
+                android.graphics.Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(pixels) }
+        } catch (_: Exception) { null }
+        ready(bitmap)
+    }
+
+    override fun showSlide(item:SlideItem,file:File,direction:Int,ink:AnnotationHistory)=post {
+        displayed = null
+        annotations = ink
         targets()
         outgoing?.release()
         outgoing = null
@@ -136,8 +177,8 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
         start=if(previous==null) -1000L else SystemClock.uptimeMillis()
         request()
     }
-    private fun layerOne(source:SlideMedia,target:StageCompositeFbo) {
-        source.update()
+    private fun layerOne(source:SlideMedia,target:StageCompositeFbo, advance: Boolean = true) {
+        if (advance) source.update()
         val cfg=source.item.fillConfig
         val aspect=target.width.toFloat()/target.height
         val quad=SlideViewportMath.fit(source.item.widthPx,source.item.heightPx,aspect,cfg)
@@ -173,6 +214,7 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
         if(slide==null){ master.bind(); glClearColor(0f,0f,0f,1f); glClear(GL_COLOR_BUFFER_BIT) }
         else {
             layerOne(slide,to!!)
+            if (slide.hasFrame) displayed = slide
             if (!slide.frameReady && start >= 0) { start=SystemClock.uptimeMillis(); p=0f }
             if (p < 1f) outgoing?.let { layerOne(it, from!!) }
             master.bind(); blend.use(); blend.sampler("uFromTex",from!!.color); blend.sampler("uToTex",to!!.color,1)
@@ -184,6 +226,7 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
             outgoing?.release()
             outgoing = null
         }
+        drawInk(master)
         annotation?.render(master.width,master.height,time); master.bind()
         camera?.render(master.width,master.height,time)
         front.feed?.let { feed ->
@@ -212,6 +255,7 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
         front.bind(null, 0) {}
         handler.post {
             try {
+                inkLayer?.release()
                 cameraPass?.release()
                 outgoing?.release()
                 media?.release(); targetsReset()

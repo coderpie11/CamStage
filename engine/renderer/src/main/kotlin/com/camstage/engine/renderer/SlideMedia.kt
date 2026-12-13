@@ -32,6 +32,8 @@ internal class SlideMedia(val item: SlideItem, file: File, context: Context, pri
     private var closed = false
     var frameReady = item.mediaType != MediaType.VIDEO
         private set
+    var hasFrame = false
+        private set
     val isAnimated get() = gif != null || webp != null
     val playing get() = player?.isPlaying == true
     fun pause() { player?.pause() }
@@ -103,10 +105,12 @@ void main(){color=texture(src,(transform*vec4(uv.x,1.-uv.y,0,1)).xy);}
     fun update() {
         gif?.update(tex)
         webp?.update(tex)
+        if (video == null) hasFrame = true
         if (!dirty) return
         dirty=false
         stream?.let {
             it.updateTexImage(); it.getTransformMatrix(matrix); frameReady=true
+            hasFrame = true
             video!!.bind()
             oes!!.apply { use(); sampler("src",external,0,GL_TEXTURE_EXTERNAL_OES)
                 glUniformMatrix4fv(loc("transform"),1,false,matrix,0); draw() }

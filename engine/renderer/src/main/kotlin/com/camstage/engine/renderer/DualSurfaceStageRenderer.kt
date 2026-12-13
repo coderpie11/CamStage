@@ -1,6 +1,7 @@
 package com.camstage.engine.renderer
 
 import android.view.Surface
+import com.camstage.core.model.AnnotationHistory
 import com.camstage.core.model.AspectRatioPreset
 import com.camstage.core.model.CameraOverlayConfig
 import androidx.lifecycle.LifecycleOwner
@@ -18,7 +19,9 @@ interface DualSurfaceStageRenderer {
     fun detachEncoderSurface()
     fun setAspectRatio(preset: AspectRatioPreset)
     fun setActiveTransition(transitionType: TransitionType)
-    fun showSlide(item: com.camstage.core.model.SlideItem, file: java.io.File, direction: Int)
+    fun showSlide(item: com.camstage.core.model.SlideItem, file: java.io.File, direction: Int, ink: AnnotationHistory = AnnotationHistory())
+    fun setAnnotations(slideId: String, ink: AnnotationHistory)
+    fun mergedSlide(slideId: String, ready: (android.graphics.Bitmap?) -> Unit)
     fun setEncoderSurface(surface: Surface?, width: Int, height: Int) {
         if (surface == null) detachEncoderSurface() else attachEncoderSurface(surface,width,height)
     }

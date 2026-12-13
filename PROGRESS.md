@@ -42,10 +42,10 @@
   - Free drag, pinch resize, Camera Lock, 6 snap presets (including Full-Screen Circle with blurred slide / fallback solids)
   - Thickness, solid color, 2/3-color gradient, and animated moving RGB border shader
 
-- [ ] **Phase 6 — Layer 2 Live Annotation Engine (Behind Layer 3)**
+- [x] **Phase 6 — Layer 2 Live Annotation Engine (Behind Layer 3)** *(USB Test #3 passed on Moto G57 Power, follow-up retest pending)*
   - Stroke smoothing, Pen / Highlighter / colors / Undo / Redo / Clear
   - Offscreen FBO / texture upload strictly behind Layer 3 camera
-  - Image slide overlay PNG save + Export Merged Slide (`MediaStore`); session-only Video/GIF memory
+  - Session-only ink for images, GIFs and video. Download saves a single framed PNG to Gallery.
 
 - [ ] **Phase 7 — Video Slide Playback (`Media3`) & Zero-Echo Dual Audio Engine** *(Physical USB Test: Moto G57 Power)*
   - Video slides arrive paused and stop on last frame; Layer 4 Play/Pause + `±5s` seekbar
@@ -103,7 +103,17 @@
 - Updated the previous circle-only design per the user's Polygon Sides request. Circle remains the default. Settings and Stage share the selector, flip, camera borders and adjustable four-sided dimensions. The Layer 3 shader uses pixel-space distances and aspect-fill cropping. Resize handles and playback controls are Compose-only.
 - Retest animated GIF and WebP loops on previously imported and new slides, transitions in both directions, video start/pause/end/replay, shapes 3–10, flip, lock, four-sided resize and persistence in both stage orientations.
 
-## Cumulative Progress & Gap Audit (Phases 1–5)
+## Phase 6 handoff (2026-12-13)
+
+- The shared Stage framebuffer composites the slide transition, then premultiplied ink, then the camera and border. Preview and encoder surfaces read this same framebuffer. All controls remain in Compose.
+- Draw Mode suspends edge taps and camera manipulation. Volume navigation commits the current stroke before switching. Done restores normal touch controls.
+- USB Test #3 on Moto G57 Power passed draw-behind-camera ordering, all five original tools, Undo/Redo/Clear, gesture isolation and volume navigation, as reported by the user.
+- The follow-up replaces pixel erasing with whole-object removal. A swept touch path tests dots, line segments, arrow shafts and wings, and rectangle perimeters in short-side units. Each hit disappears immediately. One undo restores everything removed during that gesture.
+- All ink stays in memory across slide changes. Back and Exit clear the entire session. No overlay files are loaded or saved. Any existing private overlays from earlier test builds remain untouched.
+- Download is available for images, GIFs and videos. It uses the current slide texture and saved framing, adds ink, and writes one PNG to Pictures/CamStage through MediaStore. The camera and HUD are excluded. Success is reported after publication.
+- Retest object erasing, including fast swipes and one-step undo, session cleanup on Back and Exit, and Gallery downloads in both orientations with the camera visible. Check animated and paused frames, fill alignment and absence of camera and controls in each PNG.
+
+## Cumulative Progress & Gap Audit (Phases 1–6)
 
 ### 1. Completed Deliverables per Phase
 - **Phase 1 — Foundation, Docs, Multi-Module Scaffold & Theme System:**
@@ -144,15 +154,21 @@
 
   - [x] Animated WebP, live outgoing animations, video Play/Pause and replay, Polygon Sides, flip, expandable box and shape-aware hit testing.
 
-### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–5)
+- **Phase 6 — Live annotations**
+  - [x] Normalized per-slide history, branching undo/redo, undoable clear, five drawing tools, eight colors and three widths.
+  - [x] Reusable Layer 2 bitmaps and dirty texture uploads, Draw Mode routing and Compose toolbar.
+  - [x] Whole-stroke erasing with grouped history, session-only ink for all media, explicit Gallery download for still and moving frames.
+
+### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–6)
 - Phases 1–3: None recorded.
 - Phase 4: Repeated reorder selection and full-screen editor framing still lack a reported physical retest. Media retest is included in Phase 5.
 
 - Phase 5: The new media and shape changes await physical retest. Phase 7 covers seeking and audio mixing. Hardware encoder verification belongs to Phase 8.
+- Phase 6: USB Test #3 passed the original drawing checks. Object erasing, session cleanup and Gallery capture await device retest. Phase 8 must call `clearSessionAnnotations()` on recording stop and verify MP4 output.
 
 ### 3. Exact Total JUnit Test Count & Build Status
-- **Total JUnit Tests:** **42** (42 passed, 0 failed, 0 skipped)
-  - `:core:model`: 36 (23 previous, 10 CameraLayoutTest methods and 3 SampledGifTest methods)
-  - `:core:storage`: `6` (`ProjectVaultStoreTest` 6)
-- **Build gate** `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain` — BUILD SUCCESSFUL in 1m 32s, 344 actionable tasks (48 executed, 296 up-to-date), 0 failures.
-- Camera fragment shader passed host GLSL validation. Packaged APK lists CAMERA and the app-private receiver permission only. No INTERNET permission.
+- **56 of 56 JUnit tests passed** with 0 failures, 0 errors and 0 skipped.
+  - `:core:model` passed 50 tests including 6 annotation tests and 8 object eraser tests.
+  - `:core:storage` passed 6 vault tests. The five private overlay tests were retired with the autosave implementation.
+- **Build gate** `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain` — BUILD SUCCESSFUL in 1m 12s, 344 actionable tasks (47 executed, 297 up-to-date).
+- The annotation fragment shader passed host GLSL validation. The packaged debug APK lists CAMERA and the app-private receiver permission only. No INTERNET permission.
