@@ -59,7 +59,7 @@ internal fun AnnotationToolbar(ink: StageAnnotations, modifier: Modifier) {
             Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 var open by remember { mutableStateOf(false) }
                 Box {
-                    TextButton({ open = true }) {
+                    StageTextButton("Choose drawing tool", { open = true }) {
                         Text(ink.tool.name.lowercase().replaceFirstChar { it.uppercase() })
                         Icon(Icons.Outlined.ArrowDropDown, null)
                     }
@@ -70,19 +70,19 @@ internal fun AnnotationToolbar(ink: StageAnnotations, modifier: Modifier) {
                         }
                     }
                 }
-                IconButton(ink::undo, enabled = history.canUndo) { Icon(Icons.AutoMirrored.Outlined.Undo, "Undo") }
-                IconButton(ink::redo, enabled = history.canRedo) { Icon(Icons.AutoMirrored.Outlined.Redo, "Redo") }
-                IconButton(ink::clear, enabled = history.strokes.isNotEmpty()) { Icon(Icons.Outlined.DeleteSweep, "Clear slide") }
-                IconButton(ink::download, enabled = !ink.downloading) {
+                StageIconButton("Undo last action", ink::undo, enabled = history.canUndo) { Icon(Icons.AutoMirrored.Outlined.Undo, "Undo") }
+                StageIconButton("Redo last action", ink::redo, enabled = history.canRedo) { Icon(Icons.AutoMirrored.Outlined.Redo, "Redo") }
+                StageIconButton("Clear slide drawings", ink::clear, enabled = history.strokes.isNotEmpty()) { Icon(Icons.Outlined.DeleteSweep, "Clear slide") }
+                StageIconButton("Download to Gallery", ink::download, enabled = !ink.downloading) {
                     Icon(Icons.Outlined.Download, "Download to Gallery")
                 }
-                TextButton(ink::toggle) { Text("Done") }
+                StageTextButton("Finish drawing", ink::toggle) { Text("Done") }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 var sizes by remember { mutableStateOf(false) }
                 Box {
                     val widths = listOf("Thin" to .004f, "Medium" to .009f, "Thick" to .018f)
-                    TextButton({ sizes = true }) { Text(widths.first { it.second == ink.width }.first) }
+                    StageTextButton("Choose stroke width", { sizes = true }) { Text(widths.first { it.second == ink.width }.first) }
                     DropdownMenu(sizes, { sizes = false }) {
                         widths.forEach { (name, value) ->
                             DropdownMenuItem({ Text(name) }, { ink.width = value; sizes = false })

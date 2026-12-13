@@ -12,11 +12,15 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.common.audio.AudioProcessor
 import com.camstage.core.model.*
 import java.io.File
 
 internal class SlideMedia(val item: SlideItem, file: File, context: Context, private val handler: Handler,
-    private val playback: (Boolean, String?) -> Unit,
+    processor: () -> AudioProcessor, muted: Boolean,
+    private val playback: (Boolean) -> Unit,
     private val invalidate: () -> Unit) {
     private val tex = texture()
     private var webp: WebPFrames? = null
@@ -36,6 +40,22 @@ internal class SlideMedia(val item: SlideItem, file: File, context: Context, pri
         private set
     val isAnimated get() = gif != null || webp != null
     val playing get() = player?.isPlaying == true
+    fun setMuted(value: Boolean) { player?.volume = if (value) 0f else 1f }
+    fun state(): VideoPlaybackState {
+        val p = player ?: return VideoPlaybackState()
+        val duration = p.duration.takeIf { it > 0 } ?: item.durationMs.coerceAtLeast(0)
+        return VideoPlaybackState(true, p.isPlaying, clampSeekPosition(p.currentPosition, duration),
+            duration, item.id, p.playerError?.errorCodeName)
+    }
+
+    fun seek(position: Long) {
+        val p = player ?: return
+        val end = state().durationMs
+        if (end <= 0) return
+        // Keep an actual decodable frame at the endpoint, including while paused.
+        p.seekTo(clampSeekPosition(position, end - 1))
+    }
+
     fun pause() { player?.pause() }
     fun toggle() {
         player?.run {
@@ -72,15 +92,25 @@ void main(){color=texture(src,(transform*vec4(uv.x,1.-uv.y,0,1)).xy);}
                     it.setOnFrameAvailableListener({ if (!closed) { dirty=true; invalidate() } },handler)
                 }
                 surface = Surface(stream)
-                player = ExoPlayer.Builder(context).setLooper(handler.looper).build().apply {
+                val factory = object : DefaultRenderersFactory(context) {
+                    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean,
+                                                enableAudioTrackPlaybackParams: Boolean) =
+                        DefaultAudioSink.Builder(context)
+                            .setEnableFloatOutput(false)
+                            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                            .setAudioProcessors(arrayOf(processor()))
+                            .build()
+                }
+                player = ExoPlayer.Builder(context, factory).setLooper(handler.looper).build().apply {
+                    volume = if (muted) 0f else 1f
                     playWhenReady = false
                     repeatMode = Player.REPEAT_MODE_OFF
                     addListener(object : Player.Listener {
                         override fun onEvents(player: Player, events: Player.Events) {
-                            if (!closed) playback(player.playWhenReady && player.playbackState != Player.STATE_ENDED,
-                                player.playerError?.errorCodeName)
+                            if (!closed) playback(player.isPlaying)
                         }
                         override fun onPlayerError(error: PlaybackException) {
+                            if (closed) return
                             frameReady = true
                             invalidate()
                         }

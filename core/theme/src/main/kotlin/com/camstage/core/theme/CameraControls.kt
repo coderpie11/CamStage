@@ -60,10 +60,10 @@ fun CameraControls(c: CameraOverlayConfig, change: (CameraOverlayConfig) -> Unit
     if (c.polygonSides == 4) {
         Text("Width · " + (c.boxWidthFraction * 100).toInt() + "%")
         Slider(c.boxWidthFraction, { change(c.copy(boxWidthFraction = it)) },
-            enabled = !c.isLocked, valueRange = .16f.. .92f)
+            enabled = !c.isLocked, valueRange = CameraLayoutMath.boxSizeRange)
         Text("Height · " + (c.boxHeightFraction * 100).toInt() + "%")
         Slider(c.boxHeightFraction, { change(c.copy(boxHeightFraction = it)) },
-            enabled = !c.isLocked, valueRange = .16f.. .92f)
+            enabled = !c.isLocked, valueRange = CameraLayoutMath.boxSizeRange)
     }
     Text("Border", style = MaterialTheme.typography.titleSmall)
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

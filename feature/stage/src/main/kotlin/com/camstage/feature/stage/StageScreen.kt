@@ -2,8 +2,6 @@ package com.camstage.feature.stage
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
-import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.Lifecycle
 import kotlin.math.abs
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -11,6 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import com.camstage.engine.audio.DualAudioMixerEngine
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.animation.core.*
@@ -40,11 +41,40 @@ import java.io.File
 fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
     downloadSlide: (android.graphics.Bitmap) -> Unit,
     saveCamera: (CameraOverlayConfig) -> Unit,
-    createRenderer: ((String)->Unit)->DualSurfaceStageRenderer, resolveFile: (String)->File,
+    saveAudio: (AudioMixerConfig) -> Unit,
+    createMixer: (AudioMixerConfig) -> DualAudioMixerEngine,
+    createRenderer: (DualAudioMixerEngine, (String)->Unit)->DualSurfaceStageRenderer, resolveFile: (String)->File,
     registerVolume: (((Boolean)->Unit)?)->Unit, exit: ()->Unit) {
     var error by remember { mutableStateOf<String?>(null) }
-    val renderer = remember(project.id) { createRenderer { error=it } }
+    var audio by remember(project.id) { mutableStateOf(prefs.audioConfig) }
+    val mixer = remember(project.id) { createMixer(audio) }
+    val renderer = remember(mixer) { createRenderer(mixer) { error=it } }
     val context = LocalContext.current
+    val micPermission = android.Manifest.permission.RECORD_AUDIO
+    var allowed by remember { mutableStateOf(context.checkSelfPermission(micPermission) == 0) }
+    fun applyAudio(value: AudioMixerConfig) {
+        mixer.setConfig(value.copy(isMicMuted = !allowed || value.isMicMuted))
+        renderer.setClipMuted(value.isClipMuted)
+        renderer.setMuteSpeakerDuringRecording(value.muteSpeakerDuringRecording)
+    }
+    fun changeAudio(value: AudioMixerConfig) {
+        audio = value
+        applyAudio(value)
+        saveAudio(value)
+    }
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        allowed = it
+        changeAudio(audio.copy(isMicMuted = !it))
+    }
+    LifecycleResumeEffect(mixer) {
+        allowed = context.checkSelfPermission(micPermission) == 0
+        applyAudio(audio)
+        mixer.setResumed(true)
+        onPauseOrDispose {
+            mixer.setResumed(false)
+            renderer.pauseVideo()
+        }
+    }
     val ink = remember(renderer) {
         StageAnnotations(project.aspectRatio, downloadSlide, renderer, context.applicationContext)
     }
@@ -52,6 +82,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
         onDispose {
             ink.exit()
             renderer.release()
+            mixer.close()
         }
     }
     val count=project.slides.size
@@ -77,17 +108,9 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
     LaunchedEffect(renderer,aspect) { renderer.setAspectRatio(aspect) }
     LaunchedEffect(renderer,style) { renderer.setActiveTransition(style) }
     val slide=project.slides.getOrNull(current)
-    var playing by remember(slide?.id) { mutableStateOf(false) }
-    DisposableEffect(renderer, slide?.id) {
-        renderer.playbackListener { id, value, failure ->
-            if (id == slide?.id) {
-                playing = value
-                if (failure != null) error = failure
-            }
-        }
-        onDispose { renderer.playbackListener(null) }
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { renderer.pauseVideo() }
+    var deckVisible by remember(slide?.id) { mutableStateOf(true) }
+    val video = slide?.mediaType == MediaType.VIDEO
+    val showDeck = video && !ink.drawing && deckVisible
     LaunchedEffect(renderer, slide) {
         error = null
         if (slide != null) ink.show(slide, resolveFile(slide.relativeMediaPath), direction)
@@ -136,7 +159,8 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
     var sheet by remember { mutableStateOf(false) }
     var presets by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center) {
-        Box(Modifier.aspectRatio(aspect.widthRatio.toFloat()/aspect.heightRatio)) {
+        // Give transport its own strip outside the touch canvas, even with the camera at bottom center.
+        Box(Modifier.padding(bottom = if (showDeck) 148.dp else 0.dp).aspectRatio(ratio)) {
             AndroidView(factory={ context -> SurfaceView(context).apply {
                 holder.addCallback(object: SurfaceHolder.Callback {
                     override fun surfaceCreated(holder:SurfaceHolder) = Unit
@@ -189,9 +213,9 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
                             val pan = event.calculatePan()
                             val resize = box && !multi && (hx != 0 || hy != 0)
                             val zoom = event.calculateZoom()
-                            val width = if (resize) (config.boxWidthFraction + hx*pan.x/w).coerceIn(.16f, .92f)
+                            val width = if (resize) (config.boxWidthFraction + hx*pan.x/w).coerceIn(CameraLayoutMath.boxSizeRange)
                                 else if (box) config.boxWidthFraction * zoom else config.boxWidthFraction
-                            val height = if (resize) (config.boxHeightFraction + hy*pan.y/h).coerceIn(.16f, .92f)
+                            val height = if (resize) (config.boxHeightFraction + hy*pan.y/h).coerceIn(CameraLayoutMath.boxSizeRange)
                                 else if (box) config.boxHeightFraction * zoom else config.boxHeightFraction
                             val dx = if (resize) hx*(width-config.boxWidthFraction)/2 else pan.x/w
                             val dy = if (resize) hy*(height-config.boxHeightFraction)/2 else pan.y/h
@@ -212,13 +236,15 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
                 }
             })
         }
+        if (showDeck) VideoDeck(renderer, slide.id,
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp))
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color.Black.copy(alpha=.55f)).padding(horizontal=8.dp),
             horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-            TextButton(exit) { Text("‹ Exit",color=Color.White) }
+            StageTextButton("Exit stage", exit) { Text("‹ Exit",color=Color.White) }
             Text("${if (count == 0) 0 else current + 1} / $count",color=Color.White)
             var menu by remember { mutableStateOf(false) }
             Box {
-                TextButton({menu=true}) { Text(style.displayName,color=Color.White) }
+                StageTextButton("Change slide transition", {menu=true}) { Text(style.displayName,color=Color.White) }
                 DropdownMenu(menu,{menu=false}) { TransitionType.entries.forEach {
                     DropdownMenuItem(text={Text(it.displayName)},onClick={ style=it;menu=false })
                 } }
@@ -228,19 +254,21 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
             AnnotationToolbar(ink, Modifier.align(Alignment.BottomCenter).padding(6.dp))
         }
         if (!ink.drawing) Row(Modifier.align(Alignment.BottomCenter).padding(8.dp)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = .86f), MaterialTheme.shapes.large),
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = .86f), MaterialTheme.shapes.large)
+            .horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically) {
-            IconButton(ink::toggle, enabled = slide != null) {
+            StageIconButton("Draw behind camera", ink::toggle, enabled = slide != null) {
                 Icon(Icons.Outlined.Edit, "Draw mode")
             }
-            if (slide?.mediaType == MediaType.VIDEO) {
-                IconButton({ renderer.toggleVideo(slide.id) }) {
-                    Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                        if (playing) "Pause" else "Play")
-                }
+            AudioButtons(mixer, !allowed || audio.isMicMuted, audio.isClipMuted, {
+                if (!allowed) micLauncher.launch(micPermission)
+                else changeAudio(audio.copy(isMicMuted = !audio.isMicMuted))
+            }, { changeAudio(audio.copy(isClipMuted = !audio.isClipMuted)) })
+            if (video) StageIconButton(if (deckVisible) "Hide video controls" else "Show video controls", { deckVisible = !deckVisible }) {
+                Icon(Icons.Outlined.Movie, if (deckVisible) "Hide video controls" else "Show video controls")
             }
             if (active) {
-                IconButton({
+                StageIconButton(if (config.isLocked) "Unlock camera position" else "Lock camera position", {
                     snapping?.cancel()
                     config = (targetSnap ?: config).copy(isLocked = !config.isLocked)
                     targetSnap = null
@@ -251,7 +279,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
                         if (config.isLocked) "Unlock camera" else "Lock camera")
                 }
                 Box {
-                    IconButton({ presets = true }, enabled = !config.isLocked) {
+                    StageIconButton("Choose camera position", { presets = true }, enabled = !config.isLocked) {
                         Icon(Icons.Outlined.GridView, "Camera positions")
                     }
                     DropdownMenu(presets, { presets = false }) {
@@ -262,7 +290,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
                     }
                 }
             } else {
-                TextButton({
+                StageTextButton("Enable front camera", {
                     available = true
                     config = config.copy(enabled = true)
                     saveCamera(config)
@@ -272,9 +300,10 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
                     }
                 }) { Text(if (available) "Enable camera" else "Retry camera") }
             }
-            IconButton({ sheet = true }, enabled = targetSnap == null) { Icon(Icons.Outlined.Tune, "Camera style") }
+            StageIconButton("Change camera style", { sheet = true }, enabled = targetSnap == null) { Icon(Icons.Outlined.Tune, "Camera style") }
         }
         error?.let { Text(it, color = Color.White) }
+        if (video) VideoError(renderer, slide.id)
         if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false }) {
             Column(Modifier.fillMaxWidth().fillMaxHeight(.45f).verticalScroll(rememberScrollState()).padding(16.dp)) {
                 com.camstage.core.theme.CameraControls(config) { updated ->

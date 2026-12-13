@@ -23,6 +23,8 @@ android {
 }
 
 dependencies {
+    api(libs.media3.common)
+    implementation(libs.kotlinx.coroutines.core)
     implementation(project(":core:model"))
     implementation(libs.androidx.core.ktx)
     testImplementation(libs.junit)

@@ -16,11 +16,17 @@ class StagePreferencesRepository(context: Context) {
     suspend fun camera(config: CameraOverlayConfig) {
         store.edit { it[cameraKey] = json.encodeToString(CameraOverlayConfig.serializer(), CameraLayoutMath.normalized(config)) }
     }
+    private val audioKey = stringPreferencesKey("stage.audio")
+    suspend fun audio(config: AudioMixerConfig) {
+        store.edit { it[audioKey] = json.encodeToString(AudioMixerConfig.serializer(), config) }
+    }
     val preferences = store.data.map { p -> StagePreferences(
         TransitionType.entries.find { it.name == p[style] } ?: StagePreferences().selectedTransition,
         p[edges] ?: true, p[keys] ?: true,
         p[cameraKey]?.let { raw -> runCatching { json.decodeFromString(CameraOverlayConfig.serializer(), raw) }.getOrNull()?.let(CameraLayoutMath::normalized) }
-            ?: CameraOverlayConfig())
+            ?: CameraOverlayConfig(),
+        p[audioKey]?.let { raw -> runCatching { json.decodeFromString(AudioMixerConfig.serializer(), raw) }.getOrNull() }
+            ?: AudioMixerConfig())
     }
     suspend fun transition(value: TransitionType) { store.edit { it[style] = value.name } }
     suspend fun edgeTap(value: Boolean) { store.edit { it[edges] = value } }

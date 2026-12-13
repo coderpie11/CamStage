@@ -19,8 +19,10 @@ class AppContainer(context: Context) {
         com.camstage.core.storage.vault.exportMergedSlide(appContext.contentResolver, image)
 
     val stagePreferences by lazy { com.camstage.core.storage.preferences.StagePreferencesRepository(appContext) }
-    fun createRenderer(onError: (String)->Unit): com.camstage.engine.renderer.DualSurfaceStageRenderer =
-        com.camstage.engine.renderer.DualSurfaceStageRendererImpl(appContext,onError)
+    fun createMixer(config: com.camstage.core.model.AudioMixerConfig) =
+        com.camstage.engine.audio.DualAudioMixerEngine(appContext, config)
+    fun createRenderer(mixer: com.camstage.engine.audio.DualAudioMixerEngine, onError: (String)->Unit): com.camstage.engine.renderer.DualSurfaceStageRenderer =
+        com.camstage.engine.renderer.DualSurfaceStageRendererImpl(appContext, mixer::newClipProcessor, mixer::setClipPlaying, onError)
 
     val themePreferencesRepository: ThemePreferencesRepository by lazy {
         DataStoreThemePreferencesRepository(appContext)

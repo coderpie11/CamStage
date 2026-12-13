@@ -107,11 +107,31 @@ class CameraLayoutTest {
         }
     }
 
+    @Test fun fullBoxLocksOnlyTheFilledAxes() {
+        for (aspect in aspects) {
+            val base = default.copy(polygonSides = 4, centerX = .3f, centerY = .7f)
+            val wide = CameraLayoutMath.bounded(base.copy(boxWidthFraction = 1f), aspect)
+            assertEquals(.5f, wide.centerX, 0f)
+            assertEquals(.7f, wide.centerY, 0f)
+            val tall = CameraLayoutMath.bounded(base.copy(boxHeightFraction = 1f), aspect)
+            assertEquals(.3f, tall.centerX, 0f)
+            assertEquals(.5f, tall.centerY, 0f)
+            val full = CameraLayoutMath.bounded(tall.copy(boxWidthFraction = 2f,
+                centerX = Float.NaN, centerY = -1f), aspect)
+            assertEquals(1f, full.boxWidthFraction, 0f)
+            assertEquals(1f, full.boxHeightFraction, 0f)
+            assertEquals(.5f, full.centerX, 0f)
+            assertEquals(.5f, full.centerY, 0f)
+            assertEquals(full, CameraLayoutMath.bounded(full, aspect))
+            assertTrue(CameraLayoutMath.isPointInsideCamera(0f, 1f, full, aspect))
+        }
+    }
+
     @Test fun boxBoundsAndSnaps() {
         for (aspect in aspects) {
             val box = CameraLayoutMath.bounded(default.copy(polygonSides=4, centerX=-1f, centerY=2f,
                 boxWidthFraction=1f, boxHeightFraction=.1f),aspect)
-            assertEquals(.46f,box.centerX,.0001f)
+            assertEquals(.5f,box.centerX,.0001f)
             assertEquals(.92f,box.centerY,.0001f)
             assertTrue(CameraLayoutMath.isPointInsideCamera(.9f,.95f,box,aspect))
             assertFalse(CameraLayoutMath.isPointInsideCamera(.9f,.8f,box,aspect))

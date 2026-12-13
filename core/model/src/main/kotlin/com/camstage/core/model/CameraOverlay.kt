@@ -49,12 +49,17 @@ data class CameraOverlayConfig(
 data class CameraCircle(val x: Float, val y: Float, val radius: Float)
 
 object CameraLayoutMath {
+    val boxSizeRange = .16f..1f
+
+    private fun clampAxis(center: Float, halfExtent: Float): Float =
+        if (halfExtent >= .5f || !center.isFinite()) .5f else center.coerceIn(halfExtent, 1f - halfExtent)
+
     fun normalizeSides(rawSides: Int) = PolygonShapeSpec.normalizeSides(rawSides)
 
     fun normalized(c: CameraOverlayConfig) = c.copy(
         polygonSides = normalizeSides(c.polygonSides),
-        boxWidthFraction = c.boxWidthFraction.coerceIn(.16f, .92f),
-        boxHeightFraction = c.boxHeightFraction.coerceIn(.16f, .92f),
+        boxWidthFraction = c.boxWidthFraction.coerceIn(boxSizeRange),
+        boxHeightFraction = c.boxHeightFraction.coerceIn(boxSizeRange),
         rotationDegrees = if (c.rotationDegrees == 180f) 180f else 0f,
     )
 
@@ -78,7 +83,7 @@ object CameraLayoutMath {
         val radius = clampRadius(radiusFraction)
         val dx = radius / maxOf(1f, stageAspectRatio)
         val dy = radius * minOf(1f, stageAspectRatio)
-        return centerX.coerceIn(dx, 1f - dx) to centerY.coerceIn(dy, 1f - dy)
+        return clampAxis(centerX, dx) to clampAxis(centerY, dy)
     }
 
     fun bounded(config: CameraOverlayConfig, aspect: Float): CameraOverlayConfig {
@@ -86,7 +91,7 @@ object CameraLayoutMath {
         val (x, y) = if (shape.polygonSides == 4) {
             val dx = shape.boxWidthFraction / 2
             val dy = shape.boxHeightFraction / 2
-            shape.centerX.coerceIn(dx, 1-dx) to shape.centerY.coerceIn(dy, 1-dy)
+            clampAxis(shape.centerX, dx) to clampAxis(shape.centerY, dy)
         } else clampCenter(config.centerX, config.centerY, config.radiusFraction, aspect)
         return shape.copy(centerX = x, centerY = y, radiusFraction = clampRadius(config.radiusFraction),
             borderWidthFraction = config.borderWidthFraction.coerceIn(0f, .14f), rgbSpeed = config.rgbSpeed.coerceIn(.25f, 3f))

@@ -32,22 +32,22 @@
   - Auto Edge-Color Extend, Blurred Background, Solid Color, and Pinch-to-Zoom/Pan Fill editor
   - Per-slide fill metadata persistence in `project.json`
 
-- [x] **Phase 4 — OpenGL ES 3.0 Dual-Surface Renderer & 10 GLSL Transitions** *(USB Test #1 passed core rendering, all transitions, navigation and rotation. Counter and edge taps passed USB Test #2. Editor and playback retests remain open.)*
+- [x] **Phase 4 — OpenGL ES 3.0 Dual-Surface Renderer & 10 GLSL Transitions** *(Physical verification passed on Moto G57 Power)*
   - Dual-surface EGL context manager (Preview surface + encoder `InputSurface`)
   - Layer 1 slide + background fill renderer + 10 lockable GLSL transition shaders
   - Dual navigation (edge tap zones + Volume Up/Down keys)
 
-- [x] **Phase 5 — Layer 3 Front Camera (`CameraX`), Polygon Sides & Border Shaders** *(USB Test #2 complete, playback and shape follow-up pending device retest)*
+- [x] **Phase 5 — Layer 3 Front Camera (`CameraX`), Polygon Sides & Border Shaders** *(Physical verification passed on Moto G57 Power)*
   - `CameraX` `SurfaceTexture` feed into OpenGL ES 3.0 Layer 3
   - Free drag, pinch resize, Camera Lock, 6 snap presets (including Full-Screen Circle with blurred slide / fallback solids)
   - Thickness, solid color, 2/3-color gradient, and animated moving RGB border shader
 
-- [x] **Phase 6 — Layer 2 Live Annotation Engine (Behind Layer 3)** *(USB Test #3 passed on Moto G57 Power, follow-up retest pending)*
+- [x] **Phase 6 — Layer 2 Live Annotation Engine (Behind Layer 3)** *(Physical verification passed on Moto G57 Power)*
   - Stroke smoothing, Pen / Highlighter / colors / Undo / Redo / Clear
   - Offscreen FBO / texture upload strictly behind Layer 3 camera
   - Session-only ink for images, GIFs and video. Download saves a single framed PNG to Gallery.
 
-- [ ] **Phase 7 — Video Slide Playback (`Media3`) & Zero-Echo Dual Audio Engine** *(Physical USB Test: Moto G57 Power)*
+- [x] **Phase 7 — Video Slide Playback (`Media3`) & Zero-Echo Dual Audio Engine** *(USB Test #4 fixes complete, Moto G57 Power retest pending)*
   - Video slides arrive paused and stop on last frame; Layer 4 Play/Pause + `±5s` seekbar
   - `AudioRecord` (`AcousticEchoCanceler`) + custom `Media3` `AudioProcessor` PCM tap
   - Lock-free PCM mixer + independent Mic/Clip mute + Speaker Mute toggle + mixing/clamping unit tests
@@ -101,7 +101,7 @@
 - GIF and animated WebP recognition now checks the private file during import and load, including legacy IMAGE slides. The animated WebP path reads RIFF animation frames, applies frame offsets, blending and disposal, and reuses bitmap storage. Short GIF delays below 20 ms become 100 ms. Outgoing animations retain their decoder and saved fill through the transition.
 - Video slides load paused. Stage Play/Pause controls Media3, preserves the last frame at end, restarts from zero on replay, and pauses on lifecycle exit. Seeking and audio controls remain in Phase 7.
 - Updated the previous circle-only design per the user's Polygon Sides request. Circle remains the default. Settings and Stage share the selector, flip, camera borders and adjustable four-sided dimensions. The Layer 3 shader uses pixel-space distances and aspect-fill cropping. Resize handles and playback controls are Compose-only.
-- Retest animated GIF and WebP loops on previously imported and new slides, transitions in both directions, video start/pause/end/replay, shapes 3–10, flip, lock, four-sided resize and persistence in both stage orientations.
+- Passed on Moto G57 Power per user confirmation, including GIF autoplay, video playback and camera shapes.
 
 ## Phase 6 handoff (2026-12-13)
 
@@ -111,9 +111,24 @@
 - The follow-up replaces pixel erasing with whole-object removal. A swept touch path tests dots, line segments, arrow shafts and wings, and rectangle perimeters in short-side units. Each hit disappears immediately. One undo restores everything removed during that gesture.
 - All ink stays in memory across slide changes. Back and Exit clear the entire session. No overlay files are loaded or saved. Any existing private overlays from earlier test builds remain untouched.
 - Download is available for images, GIFs and videos. It uses the current slide texture and saved framing, adds ink, and writes one PNG to Pictures/CamStage through MediaStore. The camera and HUD are excluded. Success is reported after publication.
-- Retest object erasing, including fast swipes and one-step undo, session cleanup on Back and Exit, and Gallery downloads in both orientations with the camera visible. Check animated and paused frames, fill alignment and absence of camera and controls in each PNG.
+- The user confirmed the follow-up passed on Moto G57 Power, including whole-object erasing, session cleanup and Gallery downloads.
 
-## Cumulative Progress & Gap Audit (Phases 1–6)
+## Phase 7 handoff (2026-12-13)
+
+- Physical verification for Phases 4–6 passed on Moto G57 Power per user confirmation. This includes exact slide selection, full-screen framing, animated media, video play/pause, polygon cameras and the Phase 6 follow-up.
+- The video strip sits above the studio bar outside the stage touch surface. The movie icon hides or reveals it. Draw Mode hides it. Videos start paused. Seek and ±5s update the current player, with no slide advance at end.
+- Mic requests permission on tap. Missing permission leaves the mic silent. The Stage releases capture on pause and exit. Settings and the studio bar share DataStore defaults. Clip mute controls both speaker playback and the mix. The separate recording speaker preference silences monitoring while an encoder surface is attached.
+- AppContainer injects the Media3 processor into the renderer without a dependency between engines. The tap downmixes and resamples into a bounded single-producer queue. The mixer emits reusable 960-sample signed 16-bit mono frames at 48 kHz with monotonic microsecond timestamps. Phase 8 should copy frames retained beyond the callback and apply the common recording time origin and pause offsets.
+
+### USB Test #4 follow-up
+
+- The Moto G57 Power reported a Media3 runtime check failure. The previous processor failed two new regression tests, including Media3 1.6.1's real AudioProcessingPipeline. Polling before the first decoded sample passed the shared empty buffer into a self-copy, throwing IllegalArgumentException. Empty input now returns immediately. The processor copies only remaining bytes in native order and uses the base lifecycle for activity, flush and reset. Muted reads drain the queue to avoid delayed audio.
+- Video errors now belong to the active slide's playback state. Images and GIFs never show that banner. The mic uses a level-driven circular fill and ring, with a full diagonal slash while muted. Stage, transport and drawing buttons show 300 ms hold labels and consume the release.
+- Four-sided camera width and height share a 16%–100% range in Settings, Stage and drag handles. Each full-size axis centers at 0.5. JVM tests cover both orientations.
+- Temporary Android 15 emulator check passed with the debug APK. The renderer played VP8 videos with mono, stereo and 6-channel PCM, and with no audio track. Preview frames and playback position advanced for all four. The tap returned nonzero PCM only for the three audio tracks. A deliberately invalid video showed a playback error, followed by an animated GIF with no banner. Holding the speaker showed its label without toggling on release, tapping toggled mute, and holding Exit kept Stage open. The emulator ran without host audio output.
+- Moto G57 Power retest pending. Verify video and GIF playback, the mic pulse and slash, hold labels, and full-width and full-height camera resizing. Check permission denial and grant, live meter, independent mute and persistence, AEC on/off with speaker playback, 44.1/48 kHz clips, paused seeking, endpoint replay, slide switches, Draw Mode, camera gestures, rotation and background/return. Echo reduction depends on the device and audio route.
+
+## Cumulative Progress & Gap Audit (Phases 1–7)
 
 ### 1. Completed Deliverables per Phase
 - **Phase 1 — Foundation, Docs, Multi-Module Scaffold & Theme System:**
@@ -159,16 +174,21 @@
   - [x] Reusable Layer 2 bitmaps and dirty texture uploads, Draw Mode routing and Compose toolbar.
   - [x] Whole-stroke erasing with grouped history, session-only ink for all media, explicit Gallery download for still and moving frames.
 
-### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–6)
-- Phases 1–3: None recorded.
-- Phase 4: Repeated reorder selection and full-screen editor framing still lack a reported physical retest. Media retest is included in Phase 5.
+- **Phase 7 — Video transport and dual audio**
+  - [x] Playback flow, ±5s jumps, seek slider, time readout and independent audio controls.
+  - [x] DataStore audio defaults, gain controls, echo cancellation and recording monitor preference.
+  - [x] Digital clip tap, microphone capture with optional platform effects, PCM mixing, meter and encoder callback.
 
-- Phase 5: The new media and shape changes await physical retest. Phase 7 covers seeking and audio mixing. Hardware encoder verification belongs to Phase 8.
-- Phase 6: USB Test #3 passed the original drawing checks. Object erasing, session cleanup and Gallery capture await device retest. Phase 8 must call `clearSessionAnnotations()` on recording stop and verify MP4 output.
+  - [x] Fixed Media3 empty-buffer handling and slide-specific errors, added hold tooltips and mic pulse, and expanded camera box bounds.
+
+### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–7)
+- Phases 1–3 have no recorded gaps. Phases 4–6 passed physical verification.
+- Phase 7 awaits a Moto G57 Power retest after USB Test #4. Physical audio quality, timing and gesture behavior remain unverified. Phase 8 connects the encoder, verifies recorded A/V sync and clears session ink on stop.
 
 ### 3. Exact Total JUnit Test Count & Build Status
-- **56 of 56 JUnit tests passed** with 0 failures, 0 errors and 0 skipped.
-  - `:core:model` passed 50 tests including 6 annotation tests and 8 object eraser tests.
-  - `:core:storage` passed 6 vault tests. The five private overlay tests were retired with the autosave implementation.
-- **Build gate** `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain` — BUILD SUCCESSFUL in 1m 12s, 344 actionable tasks (47 executed, 297 up-to-date).
-- The annotation fragment shader passed host GLSL validation. The packaged debug APK lists CAMERA and the app-private receiver permission only. No INTERNET permission.
+- **78 of 78 JUnit tests passed** with 0 failures, 0 errors and 0 skipped.
+  - `:core:model` passed 62 tests including 11 audio and video control tests.
+  - `:core:storage` passed 6 vault tests.
+  - `:engine:audio` passed 10 tests covering Media3 startup polling, supported formats, buffer boundaries, mute, reset, flush, queue wrap, downmix and resampling.
+- **Build gate** `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain` — BUILD SUCCESSFUL in 54s, 347 actionable tasks (47 executed, 300 up-to-date).
+- Packaged APK inspection with aapt confirmed CAMERA and RECORD_AUDIO as the only Android platform permissions, plus the app-private receiver permission. No INTERNET permission.

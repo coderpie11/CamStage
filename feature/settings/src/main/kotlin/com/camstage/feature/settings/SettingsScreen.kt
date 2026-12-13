@@ -161,6 +161,24 @@ fun SettingsScreen(
                 Switch(prefs.enableVolumeKeyNavigation,{ scope.launch { stageRepository.volumeKeys(it) } })
             }
 
+            var pending by remember { mutableStateOf<AudioMixerConfig?>(null) }
+            val audio = pending ?: prefs.audioConfig
+            fun update(value: AudioMixerConfig) {
+                pending = value
+                scope.launch { stageRepository.audio(value) }
+            }
+            Text("Audio defaults", style = MaterialTheme.typography.titleMedium)
+            AudioSwitch("Echo cancellation", audio.enableEchoCancellation) {
+                update(audio.copy(enableEchoCancellation = it))
+            }
+            AudioSwitch("Mute microphone", audio.isMicMuted) { update(audio.copy(isMicMuted = it)) }
+            AudioSwitch("Mute clip audio", audio.isClipMuted) { update(audio.copy(isClipMuted = it)) }
+            AudioSwitch("Mute speaker during recording", audio.muteSpeakerDuringRecording) {
+                update(audio.copy(muteSpeakerDuringRecording = it))
+            }
+            AudioGain("Microphone", audio.micGain) { update(audio.copy(micGain = it)) }
+            AudioGain("Clip", audio.clipGain) { update(audio.copy(clipGain = it)) }
+
             var camera by remember { mutableStateOf<CameraOverlayConfig?>(null) }
             com.camstage.core.theme.CameraControls(camera ?: prefs.cameraConfig) { updated ->
                 camera = updated
@@ -234,5 +252,26 @@ private fun SettingsPlaceholderCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AudioSwitch(title: String, value: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f))
+        Switch(value, change)
+    }
+}
+
+@Composable
+private fun AudioGain(title: String, value: Float, change: (Float) -> Unit) {
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val gain = drag ?: value
+    Column {
+        Text(title + " gain · " + kotlin.math.round(gain * 100).toInt() + "%")
+        Slider(gain, { drag = it }, valueRange = 0f..2f, onValueChangeFinished = {
+            drag?.let(change)
+            drag = null
+        })
     }
 }

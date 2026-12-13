@@ -14,7 +14,12 @@ fun interface StageLayer { fun render(width: Int, height: Int, timestampNs: Long
 
 internal class StageGlThread : HandlerThread("CamStage GL")
 
-class DualSurfaceStageRendererImpl(private val context: Context, private val onError: (String)->Unit) : DualSurfaceStageRenderer {
+class DualSurfaceStageRendererImpl(
+    private val context: Context,
+    private val processor: () -> androidx.media3.common.audio.AudioProcessor,
+    private val clipPlaying: (Boolean) -> Unit,
+    private val onError: (String) -> Unit,
+) : DualSurfaceStageRenderer {
     private val thread = StageGlThread().apply { start() }
     private val handler = Handler(thread.looper)
     private val main = Handler(Looper.getMainLooper())
@@ -32,11 +37,32 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
     private var blurred: StageCompositeFbo? = null
     private var media: SlideMedia? = null
     private var outgoing: SlideMedia? = null
-    private var listener: ((String, Boolean, String?) -> Unit)? = null
+    private val video = kotlinx.coroutines.flow.MutableStateFlow(VideoPlaybackState())
+    override val videoPlaybackState: kotlinx.coroutines.flow.StateFlow<VideoPlaybackState> = video
+    private var clipMuted = false
+    private var silentRecording = false
+    private val silent get() = clipMuted || (silentRecording && encoder != null)
 
-    override fun playbackListener(listener: ((String, Boolean, String?) -> Unit)?) {
-        this.listener = listener
+    override fun setClipMuted(muted: Boolean) = post {
+        clipMuted = muted
+        media?.setMuted(silent)
     }
+    override fun setMuteSpeakerDuringRecording(muted: Boolean) = post {
+        silentRecording = muted
+        media?.setMuted(silent)
+    }
+    override fun seekVideoBy(deltaMs: Long) = post {
+        media?.let {
+            val state = it.state()
+            it.seek(seekDelta(state.positionMs, deltaMs, state.durationMs))
+            request()
+        }
+    }
+    override fun seekVideoTo(positionMs: Long) = post {
+        media?.seek(positionMs)
+        request()
+    }
+
     override fun toggleVideo(slideId: String) = post {
         media?.takeIf { it.item.id == slideId }?.toggle()
         request()
@@ -91,9 +117,9 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
         if(handler.post { try { preview=output(preview,null,0,0) } finally { done.countDown() } }) done.await()
     }
     override fun attachEncoderSurface(surface:Surface,width:Int,height:Int)=post {
-        encoder=output(encoder,surface,width,height); targetsReset(); request()
+        encoder=output(encoder,surface,width,height); targetsReset(); media?.setMuted(silent); request()
     }
-    override fun detachEncoderSurface()=post { encoder=output(encoder,null,0,0); targetsReset(); request() }
+    override fun detachEncoderSurface()=post { encoder=output(encoder,null,0,0); targetsReset(); media?.setMuted(silent); request() }
     override fun setActiveTransition(transitionType:TransitionType)=post { transition=transitionType }
     override fun setAspectRatio(preset:AspectRatioPreset)=post {
         if(aspect!=preset){ aspect=preset; targetsReset(); request() }
@@ -154,6 +180,8 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
 
     override fun showSlide(item:SlideItem,file:File,direction:Int,ink:AnnotationHistory)=post {
         displayed = null
+        clipPlaying(false)
+        video.value = VideoPlaybackState()
         annotations = ink
         targets()
         outgoing?.release()
@@ -167,11 +195,15 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
         }
         media = null
         try {
-            media = SlideMedia(item, file, context, handler, { playing, error ->
-                main.post { if (!closed) listener?.invoke(item.id, playing, error) }
+            media = SlideMedia(item, file, context, handler, processor, silent, { playing ->
+                clipPlaying(playing)
+                request()
             }, ::request)
         } catch (e: Exception) {
-            main.post { onError(e.message ?: "Unable to open slide") }
+            if (item.mediaType == MediaType.VIDEO) {
+                video.value = VideoPlaybackState(isVideoSlide = true, slideId = item.id,
+                    error = e.message ?: "Unable to open video")
+            } else main.post { if (!closed) onError(e.message ?: "Unable to open slide") }
         }
         active=transition; this.direction=direction
         start=if(previous==null) -1000L else SystemClock.uptimeMillis()
@@ -213,6 +245,7 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
         val slide=media
         if(slide==null){ master.bind(); glClearColor(0f,0f,0f,1f); glClear(GL_COLOR_BUFFER_BIT) }
         else {
+            if (slide.item.mediaType == MediaType.VIDEO) video.value = slide.state()
             layerOne(slide,to!!)
             if (slide.hasFrame) displayed = slide
             if (!slide.frameReady && start >= 0) { start=SystemClock.uptimeMillis(); p=0f }
@@ -252,6 +285,7 @@ class DualSurfaceStageRendererImpl(private val context: Context, private val onE
     override fun release() {
         if(closed)return
         closed=true
+        clipPlaying(false)
         front.bind(null, 0) {}
         handler.post {
             try {

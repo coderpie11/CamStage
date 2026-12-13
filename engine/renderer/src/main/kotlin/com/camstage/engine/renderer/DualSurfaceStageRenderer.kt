@@ -30,6 +30,10 @@ interface DualSurfaceStageRenderer {
     fun cameraStyle(config: CameraOverlayConfig, backgroundFade: Float)
     fun toggleVideo(slideId: String)
     fun pauseVideo()
-    fun playbackListener(listener: ((String, Boolean, String?) -> Unit)?)
+    val videoPlaybackState: kotlinx.coroutines.flow.StateFlow<com.camstage.core.model.VideoPlaybackState>
+    fun seekVideoBy(deltaMs: Long)
+    fun seekVideoTo(positionMs: Long)
+    fun setClipMuted(muted: Boolean)
+    fun setMuteSpeakerDuringRecording(muted: Boolean)
     fun release()
 }
