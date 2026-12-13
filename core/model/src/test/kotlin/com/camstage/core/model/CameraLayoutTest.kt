@@ -8,6 +8,41 @@ class CameraLayoutTest {
     private val aspects = listOf(9f/16, 16f/9)
     private val default = CameraOverlayConfig()
 
+    private val anchors = listOf(CameraSnapPreset.TOP_LEFT, CameraSnapPreset.TOP_RIGHT,
+        CameraSnapPreset.BOTTOM_LEFT, CameraSnapPreset.BOTTOM_RIGHT, CameraSnapPreset.CENTER)
+
+    @Test fun positionOnlySnapsPreserveAllSizeAndStyleFields() {
+        for (aspect in aspects) for (sides in listOf(0, 4, 7)) for (anchor in anchors) {
+            val c = default.copy(polygonSides = sides, radiusFraction = .317f, boxWidthFraction = .73f,
+                boxHeightFraction = .43f, borderWidthFraction = .092f, rgbSpeed = 2.4f)
+            val next = CameraLayoutMath.presetTarget(anchor, aspect, c)
+            assertEquals(c.copy(preset = anchor, centerX = next.centerX, centerY = next.centerY), next)
+            val dx = if (sides == 4) .365f else .317f / maxOf(1f, aspect)
+            val dy = if (sides == 4) .215f else .317f * minOf(1f, aspect)
+            assertEquals(listOf(dx,1-dx,dx,1-dx,.5f)[anchors.indexOf(anchor)], next.centerX, .00001f)
+            assertEquals(listOf(dy,dy,1-dy,1-dy,.5f)[anchors.indexOf(anchor)], next.centerY, .00001f)
+        }
+    }
+
+    @Test fun expandedSizeRestoresAfterPersistenceAndAspectChange() {
+        for (aspect in aspects) for (sides in listOf(0,4,9)) {
+            val c = default.copy(polygonSides = sides, radiusFraction = .28f,
+                boxWidthFraction = .78f, boxHeightFraction = .49f)
+            val half = CameraLayoutMath.presetTarget(CameraSnapPreset.HALF_SCREEN_CIRCLE, aspect, c)
+            val full = CameraLayoutMath.presetTarget(CameraSnapPreset.FULL_SCREEN_CIRCLE, aspect, half)
+            val saved = Json.decodeFromString<CameraOverlayConfig>(Json.encodeToString(full))
+            for (anchor in anchors) assertEquals(CameraLayoutMath.presetTarget(anchor, 1/aspect, c),
+                CameraLayoutMath.presetTarget(anchor, 1/aspect, saved))
+        }
+    }
+
+    @Test fun previewDiameterEndpointsMatchStagePixels() {
+        for ((w,h) in listOf(900 to 1600,1600 to 900)) for (diameter in listOf(.16f,.85f)) {
+            val c = CameraLayoutMath.placed(default.copy(radiusFraction = diameter/2), w.toFloat()/h)
+            assertEquals(900 * diameter, CameraLayoutMath.pixels(c,w,h).radius * 2, .001f)
+        }
+    }
+
     @Test fun pixelsKeepShortEdgeRadius() {
         for ((w,h) in listOf(900 to 1600, 1600 to 900)) {
             val circle = CameraLayoutMath.pixels(default, w, h)
@@ -20,17 +55,17 @@ class CameraLayoutTest {
     @Test fun presetsAreDistinctAndContained() {
         for (aspect in aspects) {
             val targets = CameraSnapPreset.entries.dropLast(1).map { CameraLayoutMath.presetTarget(it, aspect) }
-            assertEquals(6, targets.map { Triple(it.centerX,it.centerY,it.radiusFraction) }.distinct().size)
+            assertEquals(7, targets.map { Triple(it.centerX,it.centerY,it.radiusFraction) }.distinct().size)
             targets.forEach { assertEquals(it, CameraLayoutMath.bounded(it, aspect)) }
             assertEquals(.46f, targets.last().radiusFraction, 0f)
-            assertEquals(.25f, targets[4].radiusFraction, 0f)
+            assertEquals(.25f, targets[5].radiusFraction, 0f)
             assertTrue(targets[0].centerX > .5f && targets[0].centerY < .5f)
             assertTrue(targets[3].centerX < .5f && targets[3].centerY > .5f)
         }
     }
 
     @Test fun dragCannotClipAtExtremes() {
-        assertEquals(.1f, CameraLayoutMath.clampRadius(-1f), 0f)
+        assertEquals(.08f, CameraLayoutMath.clampRadius(-1f), 0f)
         assertEquals(.46f, CameraLayoutMath.clampRadius(2f), 0f)
         for ((w,h) in listOf(900 to 1600, 1600 to 900)) {
             val c = CameraLayoutMath.pixels(default.copy(centerX = -1f, centerY = 2f, radiusFraction = .9f), w,h)

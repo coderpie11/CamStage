@@ -42,7 +42,7 @@ fun studioChoiceColors() = FilterChipDefaults.filterChipColors(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CameraControls(c: CameraOverlayConfig, change: (CameraOverlayConfig) -> Unit) {
+fun CameraControls(c: CameraOverlayConfig, sizePreview: (@Composable () -> Unit)? = null, change: (CameraOverlayConfig) -> Unit) {
     val selection = studioChoiceColors()
     Row(Modifier.fillMaxWidth().toggleable(c.isCameraEnabled, role = Role.Switch) {
         change(c.copy(isCameraEnabled = it))
@@ -62,6 +62,7 @@ fun CameraControls(c: CameraOverlayConfig, change: (CameraOverlayConfig) -> Unit
                 modifier = Modifier.weight(1f), colors = selection)
         }
     }
+    sizePreview?.invoke()
     HorizontalDivider(Modifier.padding(vertical = 10.dp))
     Text("Shape & Polygon Sides", style = MaterialTheme.typography.titleMedium)
     if (c.isLocked) Text("Unlock the camera on Stage to change its shape.",
@@ -83,12 +84,12 @@ fun CameraControls(c: CameraOverlayConfig, change: (CameraOverlayConfig) -> Unit
             { change(c.copy(rotationDegrees = if (c.rotationDegrees == 0f) 180f else 0f)) },
             { Text("Flip 180°") }, enabled = !c.isLocked, colors = selection)
     }
-    if (c.polygonSides == 4) {
+    if (c.polygonSides == 4 && sizePreview == null) {
         Text("Width · " + (c.boxWidthFraction * 100).toInt() + "%")
-        Slider(c.boxWidthFraction, { change(c.copy(boxWidthFraction = it)) },
+        Slider(c.boxWidthFraction, { change(c.copy(boxWidthFraction = it, preset = CameraSnapPreset.CUSTOM, sizeBeforeExpansion = null)) },
             enabled = !c.isLocked, valueRange = CameraLayoutMath.boxSizeRange)
         Text("Height · " + (c.boxHeightFraction * 100).toInt() + "%")
-        Slider(c.boxHeightFraction, { change(c.copy(boxHeightFraction = it)) },
+        Slider(c.boxHeightFraction, { change(c.copy(boxHeightFraction = it, preset = CameraSnapPreset.CUSTOM, sizeBeforeExpansion = null)) },
             enabled = !c.isLocked, valueRange = CameraLayoutMath.boxSizeRange)
     }
     HorizontalDivider(Modifier.padding(vertical = 10.dp))

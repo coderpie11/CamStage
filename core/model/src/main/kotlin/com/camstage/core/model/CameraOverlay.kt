@@ -12,7 +12,7 @@ data class PolygonShapeSpec(val sides: Int = 0) {
 
 @Serializable
 enum class CameraSnapPreset {
-    TOP_RIGHT, TOP_LEFT, BOTTOM_RIGHT, BOTTOM_LEFT, HALF_SCREEN_CIRCLE, FULL_SCREEN_CIRCLE, CUSTOM
+    TOP_RIGHT, TOP_LEFT, BOTTOM_RIGHT, BOTTOM_LEFT, CENTER, HALF_SCREEN_CIRCLE, FULL_SCREEN_CIRCLE, CUSTOM
 }
 
 @Serializable
@@ -34,6 +34,9 @@ enum class CameraLens {
         (this == FRONT) != (textureDeterminant > 0f)
 }
 
+@Serializable
+data class CameraSize(val radius: Float, val width: Float, val height: Float)
+
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 data class CameraOverlayConfig(
@@ -44,6 +47,7 @@ data class CameraOverlayConfig(
     @kotlinx.serialization.json.JsonNames("enabled")
     val isCameraEnabled: Boolean = true,
     val cameraLens: CameraLens = CameraLens.FRONT,
+    val sizeBeforeExpansion: CameraSize? = null,
     val preset: CameraSnapPreset = CameraSnapPreset.BOTTOM_RIGHT,
     val centerX: Float = .78f,
     val centerY: Float = .80f,
@@ -129,7 +133,9 @@ object CameraLayoutMath {
         return (hypot(along, normal) * sign(normal)).toFloat()
     }
 
-    fun clampRadius(radiusFraction: Float) = radiusFraction.coerceIn(.10f, .46f)
+    val diameterRange = .16f.. .85f
+    // Full-screen mode and existing Stage pinch settings can exceed the slider maximum.
+    fun clampRadius(radiusFraction: Float) = radiusFraction.coerceIn(diameterRange.start / 2, .46f)
 
     fun clampCenter(centerX: Float, centerY: Float, radiusFraction: Float, stageAspectRatio: Float): Pair<Float, Float> {
         require(stageAspectRatio > 0)
@@ -155,25 +161,41 @@ object CameraLayoutMath {
         return CameraCircle(c.centerX * width, c.centerY * height, c.radiusFraction * minOf(width, height))
     }
 
+    fun customSize(c: CameraOverlayConfig): CameraOverlayConfig {
+        val size = c.sizeBeforeExpansion ?: return c
+        return c.copy(radiusFraction = size.radius, boxWidthFraction = size.width,
+            boxHeightFraction = size.height, sizeBeforeExpansion = null)
+    }
+
+    // Recompute anchors for the actual project aspect, independent of the preview orientation.
+    fun placed(c: CameraOverlayConfig, aspect: Float) = presetTarget(c.preset, aspect, c)
+
     fun presetTarget(preset: CameraSnapPreset, stageAspectRatio: Float,
                      base: CameraOverlayConfig = CameraOverlayConfig()): CameraOverlayConfig {
-        val margin = .20f
-        val x = margin / maxOf(1f, stageAspectRatio)
-        val y = margin * minOf(1f, stageAspectRatio)
-        val c = base.copy(preset = preset, radiusFraction = .16f)
-        val target = when (preset) {
-            CameraSnapPreset.TOP_RIGHT -> c.copy(centerX = 1-x, centerY = y)
-            CameraSnapPreset.TOP_LEFT -> c.copy(centerX = x, centerY = y)
-            CameraSnapPreset.BOTTOM_RIGHT -> c.copy(centerX = 1-x, centerY = 1-y)
-            CameraSnapPreset.BOTTOM_LEFT -> c.copy(centerX = x, centerY = 1-y)
-            CameraSnapPreset.HALF_SCREEN_CIRCLE -> c.copy(centerX = .5f, centerY = .5f, radiusFraction = .25f)
-            CameraSnapPreset.FULL_SCREEN_CIRCLE -> c.copy(centerX = .5f, centerY = .5f, radiusFraction = .46f)
-            CameraSnapPreset.CUSTOM -> bounded(base.copy(preset = preset), stageAspectRatio)
+        if (preset == CameraSnapPreset.CUSTOM) return bounded(base.copy(preset = preset,
+            sizeBeforeExpansion = null), stageAspectRatio)
+        val c = customSize(base).copy(preset = preset)
+        val expanded = when (preset) {
+            CameraSnapPreset.HALF_SCREEN_CIRCLE -> .25f
+            CameraSnapPreset.FULL_SCREEN_CIRCLE -> .46f
+            else -> null
         }
-        if (base.polygonSides != 4 || preset == CameraSnapPreset.CUSTOM) return target
-        val diameter = target.radiusFraction * 2
-        return bounded(target.copy(boxWidthFraction = diameter / maxOf(1f, stageAspectRatio),
-            boxHeightFraction = diameter * minOf(1f, stageAspectRatio)), stageAspectRatio)
+        if (expanded != null) {
+            val box = c.polygonSides == 4
+            return bounded(c.copy(centerX = .5f, centerY = .5f, radiusFraction = expanded,
+                sizeBeforeExpansion = CameraSize(c.radiusFraction, c.boxWidthFraction, c.boxHeightFraction),
+                boxWidthFraction = if (box) expanded * 2 / maxOf(1f, stageAspectRatio) else c.boxWidthFraction,
+                boxHeightFraction = if (box) expanded * 2 * minOf(1f, stageAspectRatio) else c.boxHeightFraction
+            ), stageAspectRatio)
+        }
+        val (x, y) = when (preset) {
+            CameraSnapPreset.TOP_LEFT -> 0f to 0f
+            CameraSnapPreset.TOP_RIGHT -> 1f to 0f
+            CameraSnapPreset.BOTTOM_LEFT -> 0f to 1f
+            CameraSnapPreset.BOTTOM_RIGHT -> 1f to 1f
+            else -> .5f to .5f
+        }
+        return bounded(c.copy(centerX = x, centerY = y), stageAspectRatio)
     }
 
     fun isPointInsideCamera(normX: Float, normY: Float, config: CameraOverlayConfig, stageAspectRatio: Float): Boolean {

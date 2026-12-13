@@ -85,12 +85,13 @@ fun StageControlSettings(prefs: StagePreferences, edgeTap: (Boolean) -> Unit, vo
 @Composable
 fun CameraSettings(config: CameraOverlayConfig, save: (CameraOverlayConfig) -> Unit) {
     var current by remember { mutableStateOf(config) }
+    fun update(next: CameraOverlayConfig) {
+        current = next
+        save(next)
+    }
     SettingsColumn {
         SettingsCard {
-            CameraControls(current) {
-                current = it
-                save(it)
-            }
+            CameraControls(current, sizePreview = { CameraSizePreview(current, ::update) }, change = ::update)
         }
     }
 }

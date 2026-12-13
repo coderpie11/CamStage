@@ -135,7 +135,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
     var available by remember { mutableStateOf(true) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     var asked by rememberSaveable { mutableStateOf(false) }
-    var config by remember(project.id) { mutableStateOf(CameraLayoutMath.bounded(prefs.cameraConfig, ratio)) }
+    var config by remember(project.id) { mutableStateOf(CameraLayoutMath.placed(prefs.cameraConfig, ratio)) }
     var fade by remember { mutableFloatStateOf(if (config.preset == CameraSnapPreset.FULL_SCREEN_CIRCLE) 1f else 0f) }
     var targetSnap by remember { mutableStateOf<CameraOverlayConfig?>(null) }
     var snapping by remember { mutableStateOf<Job?>(null) }
@@ -161,7 +161,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
     fun snap(preset: CameraSnapPreset) {
         snapping?.cancel()
         val from = config
-        val target = CameraLayoutMath.presetTarget(preset, ratio, config)
+        val target = CameraLayoutMath.presetTarget(preset, ratio, targetSnap ?: config)
         val initialFade = fade
         val targetFade = if (preset == CameraSnapPreset.FULL_SCREEN_CIRCLE) 1f else 0f
         targetSnap = target
@@ -226,7 +226,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
                                     centerX = config.centerX + dx, centerY = config.centerY + dy,
                                     boxWidthFraction = width, boxHeightFraction = height,
                                     radiusFraction = if (box) config.radiusFraction else config.radiusFraction * zoom,
-                                    preset = CameraSnapPreset.CUSTOM), ratio), 0f)
+                                    preset = CameraSnapPreset.CUSTOM, sizeBeforeExpansion = null), ratio), 0f)
                                 event.changes.forEach { it.consume() }
                             }
                         } while (event.changes.any { it.pressed })
@@ -330,7 +330,8 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
                     if (updated.cameraLens != config.cameraLens || updated.isCameraEnabled != config.isCameraEnabled) {
                         available = true
                     }
-                    updateCamera(CameraLayoutMath.bounded(updated, ratio))
+                    val placed = CameraLayoutMath.placed(updated, ratio)
+                    updateCamera(placed, if (placed.preset == CameraSnapPreset.FULL_SCREEN_CIRCLE) 1f else 0f)
                     saveCamera(config)
                 }
             }

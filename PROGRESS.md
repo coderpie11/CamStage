@@ -71,6 +71,10 @@
   - Interactive offline shader previews with explicit confirmation, camera on/off and front/back lens selection
   - GitHub placeholder and About guide. Combined 9A + 9B physical verification is pending on Moto G57 Power.
 
+- [x] **Phase 9C — Creator handbook and camera size preview** *(Code complete)*
+  - About header cleanup and expanded six-part creator guide
+  - Size-preserving position presets, restored custom size after expansion and interactive portrait/landscape camera framing
+
 - [ ] **Phase 10 — Final Verification, Performance Audit & Release Readiness** *(Physical USB Test: Moto G57 Power)*
   - Full regression suite, APK size/ABI check (`arm64-v8a`, `armeabi-v7a`), clean documentation audit
 
@@ -175,7 +179,14 @@
 - Android 15 emulator checks covered both themes, inline quality selection, the GitHub notice, About, Stage Controls, all four audio preferences, the ten style buttons, swipe and Prev/Next navigation. Back preserved the original preference and Set Transition persisted the selection across a cold start.
 - With Camera off, Stage opened without a camera prompt or overlay. Enabling showed the permission request and the four-sided preview with eight dots. A rear-only emulator fell back to the rear lens when Front was requested. A second emulator with both cameras showed CameraX disconnecting the front lens and opening the rear, then disconnecting and reopening the rear as the switch changed. Physical camera orientation and hardware recording still need the combined Moto test.
 
-## Cumulative Progress & Gap Audit (Phases 1–9B)
+## Phase 9C handoff (2026-12-13) — Code complete
+
+- About keeps the logo, title and privacy tagline. The six-part handbook explains project setup, transitions, camera framing, drawing, video sound and resumable recording.
+- Corner and Center snaps use the active shape’s extents. Half and full screen save a snapshot of the normal dimensions in the existing camera DataStore JSON. A position snap restores those dimensions even after reopening Stage. Old preferences without a snapshot use their current dimensions.
+- Camera Settings shows a local sample slide and overlay without opening CameraX. Diameter uses 16–85% of the short edge. Box dimensions use 16–100% of the corresponding axis. Orientation is a preview choice only. Stage resolves saved anchors for the project aspect. Existing manual camera lock remains available.
+- Android 15 emulator checks covered the cleaned dark About header, a 63% circle and an 80% by 36% box in the light Settings preview. The box retained both dimensions across corner and orientation changes. DataStore inspection confirmed the selected anchor and dimensions. The connected handset was left untouched.
+
+## Cumulative Progress & Gap Audit (Phases 1–9C)
 
 ### 1. Completed Deliverables per Phase
 - **Phase 1 — Foundation, Docs, Multi-Module Scaffold & Theme System:**
@@ -249,17 +260,22 @@
   - [x] Three offline example slides, swipe and button navigation, all ten transition styles and explicit save.
   - [x] Backward-compatible camera defaults, master toggle, CameraX lens selection, fallback and front-only mirroring.
 
-### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–9B)
+- **Phase 9C — Creator handbook and camera sizing**
+  - [x] Clean About header and expanded guide, fixed-size position snaps, saved normal dimensions, two preview aspects and precision sliders.
+
+### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–9C)
 - Phases 1–3 have no recorded gaps. The user confirmed physical verification of Phases 4–8, including Phase 7.5 drawing and the Phase 8 follow-up.
 - Phase 8 retains the documented interruption limit. Abrupt process death can lose the open segment since the last checkpoint.
 - Phase 9A is code complete. Combined Moto verification with Phase 9B is pending. Check launcher masks, both themes, a newly recorded MP4, playback and sharing, plus edge taps and volume keys at REC 00:00 on start, resume and draft continuation. Android 10–14 were not run in this pass.
 - Phase 9B is code complete. The GitHub URL is intentionally unset until release. Verify both lenses with readable text, the 180° flip, camera-off MP4 with audio and ink, re-enabling, preview-only handles, drawer persistence and transition previews on Moto. Check memory, lifecycle, thermals and audio/video sync during the combined physical run.
 
+- Phase 9C physical verification is pending. Compare Settings, Stage and recorded MP4 framing on Moto G57 Power in both orientations, including repeated snaps and returning from full screen.
+
 ### 3. Exact Total JUnit Test Count & Build Status
-- **118 of 118 JUnit tests passed** with 0 failures, 0 errors and 0 skipped.
-  - `:core:model` passed 86 tests, including four new camera preference and mirroring tests.
+- **121 of 121 JUnit tests passed** with 0 failures, 0 errors and 0 skipped.
+  - `:core:model` passed 89 tests, including three new camera sizing and snap tests.
   - `:core:storage` passed 8 tests.
   - `:engine:audio` passed 14 tests.
   - `:engine:recorder` passed 10 tests, including preparation, cancellation and retry checks.
-- **Build gate** `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain` — BUILD SUCCESSFUL in 40s, 350 actionable tasks (23 executed, 327 up-to-date).
+- **Build gate** `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain` — BUILD SUCCESSFUL in 1m 41s, 350 actionable tasks (63 executed, 287 up-to-date).
 - aapt confirmed the packaged launcher and round icon references, both adaptive XMLs, five foreground densities, background color and both `ic_camstage_inner_logo` and `ic_github`. Only CAMERA and RECORD_AUDIO are requested Android platform permissions. The app-private receiver permission remains. No INTERNET or storage permissions. Source checks found no MediaProjection, FLAG_SECURE, Compose imports in engine modules or Android imports in the pure model.
