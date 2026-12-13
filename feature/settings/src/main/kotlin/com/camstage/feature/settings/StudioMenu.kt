@@ -33,7 +33,7 @@ import com.camstage.core.model.*
 import com.camstage.core.theme.studioChoiceColors
 
 // TODO: Paste GitHub repo URL here before public release
-const val GITHUB_REPO_URL = ""
+const val GITHUB_REPO_URL = "https://github.com/coderpie11/CamStage"
 
 @Composable
 fun StudioMenu(
