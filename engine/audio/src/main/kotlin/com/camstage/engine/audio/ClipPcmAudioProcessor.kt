@@ -56,6 +56,7 @@ internal class MonoConverter {
 }
 
 /** Leave the speaker stream byte-for-byte intact. Flush swaps queues on seek or reconfiguration. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class ClipPcmAudioProcessor : BaseAudioProcessor() {
     // The decoder owns interpolation state. Swapping both together makes late writes
     // from an old playback interval unreachable without resetting live SPSC indices.

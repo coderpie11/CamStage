@@ -38,13 +38,8 @@ class ProjectVaultStore(
     fun listProjectDocuments(): List<ProjectDocument> {
         if (!projectsRootDir.exists()) return emptyList()
         val dirs = projectsRootDir.listFiles { file -> file.isDirectory } ?: return emptyList()
-        return dirs.mapNotNull { dir ->
-            val jsonFile = VaultPaths.projectJson(dir)
-            if (!jsonFile.isFile) return@mapNotNull null
-            runCatching {
-                json.decodeFromString(ProjectDocument.serializer(), jsonFile.readText(Charsets.UTF_8))
-            }.getOrNull()
-        }.sortedByDescending { it.updatedAtEpochMs }
+        return dirs.mapNotNull { dir -> runCatching { readProject(dir.name) }.getOrNull() }
+            .sortedByDescending { it.updatedAtEpochMs }
     }
 
     fun listProjectSummaries(): List<ProjectSummary> =
@@ -55,7 +50,19 @@ class ProjectVaultStore(
         val jsonFile = VaultPaths.projectJson(projectDir)
         if (!jsonFile.isFile) return null
         return runCatching {
-            json.decodeFromString(ProjectDocument.serializer(), jsonFile.readText(Charsets.UTF_8))
+            json.decodeFromString(ProjectDocument.serializer(), jsonFile.readText(Charsets.UTF_8)).also { doc ->
+                require(doc.id == projectId && doc.slides.distinctBy { it.id }.size == doc.slides.size)
+                fun checkPath(path: String, folder: String) {
+                    require(path.startsWith("$folder/"))
+                    val file = VaultPaths.resolveRelativeFile(projectDir, path)
+                    require(file.parentFile == File(projectDir, folder))
+                }
+                for (slide in doc.slides) {
+                    require(slide.id.isNotBlank() && slide.id.none { it in "/?#\\" })
+                    checkPath(slide.relativeMediaPath, VaultPaths.MEDIA_DIR_NAME)
+                    slide.overlayRelativePath?.let { checkPath(it, VaultPaths.OVERLAYS_DIR_NAME) }
+                }
+            }
         }.getOrNull()
     }
 
@@ -102,6 +109,8 @@ class ProjectVaultStore(
     fun appendSlides(projectId: String, newSlides: List<SlideItem>): ProjectDocument? {
         val existing = readProject(projectId) ?: return null
         if (newSlides.isEmpty()) return existing
+        val ids = existing.slides.mapTo(mutableSetOf()) { it.id }
+        if (newSlides.any { !ids.add(it.id) }) return null
         val updated = existing.copy(
             slides = SlideArrayOps.appendAll(existing.slides, newSlides),
             updatedAtEpochMs = clock(),
@@ -131,15 +140,17 @@ class ProjectVaultStore(
         val existing = readProject(projectId) ?: return null
         val targetSlide = existing.slides.firstOrNull { it.id == slideId } ?: return existing
 
-        // Delete ONLY app-internal copied media & overlay inside this project's vault
-        deleteInternalProjectFile(projectDir, targetSlide.relativeMediaPath)
-        targetSlide.overlayRelativePath?.let { deleteInternalProjectFile(projectDir, it) }
-
         val updated = existing.copy(
             slides = SlideArrayOps.removeById(existing.slides, slideId),
             updatedAtEpochMs = clock(),
         )
         writeProjectAtomic(projectDir, updated)
+        // Commit first so a failed write cannot orphan a referenced slide.
+        if (updated.slides.none { it.relativeMediaPath == targetSlide.relativeMediaPath })
+            deleteInternalProjectFile(projectDir, targetSlide.relativeMediaPath)
+        targetSlide.overlayRelativePath?.let { path ->
+            if (updated.slides.none { it.overlayRelativePath == path }) deleteInternalProjectFile(projectDir, path)
+        }
         return updated
     }
 

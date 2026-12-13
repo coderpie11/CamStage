@@ -13,6 +13,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -72,10 +74,10 @@ private fun StageHint(label: String, content: @Composable () -> Unit) {
 @Composable
 internal fun StageIconButton(label: String, onClick: () -> Unit, enabled: Boolean = true,
                              content: @Composable () -> Unit) {
-    StageHint(label) { IconButton(onClick, enabled = enabled, content = content) }
+    StageHint(label) { IconButton(onClick, modifier = Modifier.semantics { contentDescription = label }, enabled = enabled, content = content) }
 }
 
 @Composable
 internal fun StageTextButton(label: String, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
-    StageHint(label) { TextButton(onClick, content = content) }
+    StageHint(label) { TextButton(onClick, modifier = Modifier.semantics { contentDescription = label }, content = content) }
 }

@@ -26,11 +26,12 @@ import com.camstage.engine.recorder.StageVideoRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 internal class RecordingControls(val recorder: StageVideoRecorder) {
-    val states = recorder.status.map { it.state }.distinctUntilChanged()
+    @Composable fun state(): com.camstage.core.model.RecordingState {
+        val status = recorder.status.collectAsState()
+        return remember(status) { derivedStateOf { status.value.state } }.value
+    }
     var countdown by mutableIntStateOf(0)
     var running by mutableStateOf(false)
     var foreground by mutableStateOf(false)
@@ -54,7 +55,7 @@ internal fun rememberRecordingControls(recorder: StageVideoRecorder, ink: StageA
                                       aspect: AspectRatioPreset, config: RecordingConfig,
                                       restoreSlide: (Int) -> Unit): RecordingControls {
     val controls = remember(recorder) { RecordingControls(recorder) }
-    val state by controls.states.collectAsState(recorder.status.value.state)
+    val state = controls.state()
     val activity = LocalActivity.current
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -111,7 +112,7 @@ internal fun rememberRecordingControls(recorder: StageVideoRecorder, ink: StageA
             }
         })
     }
-    if (controls.running || state != IDLE || recorder.status.value.state != IDLE) {
+    if (controls.running || state != IDLE) {
         DisposableEffect(activity) {
             val previous = activity?.requestedOrientation
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
@@ -142,6 +143,9 @@ internal fun rememberRecordingControls(recorder: StageVideoRecorder, ink: StageA
         }
     }
     LaunchedEffect(recorder) {
+        recorder.qualityNotices.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
+    LaunchedEffect(recorder) {
         recorder.status.collect { result ->
             if (result.state == IDLE && (result.lastSavedLabel != null || result.errorMessage != null)) {
                 controls.cancel()
@@ -157,7 +161,7 @@ internal fun rememberRecordingControls(recorder: StageVideoRecorder, ink: StageA
 @Composable
 internal fun RecordingButtons(controls: RecordingControls) {
     val recorder = controls.recorder
-    val state by controls.states.collectAsState(recorder.status.value.state)
+    val state = controls.state()
     val idle = state == IDLE
     val label = when {
         controls.running -> "Cancel countdown"

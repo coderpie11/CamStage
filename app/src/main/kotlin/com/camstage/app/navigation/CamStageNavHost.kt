@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.compose.ui.graphics.Color
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
@@ -52,6 +54,7 @@ fun CamStageAppShell(
     modifier: Modifier = Modifier,
 ) {
     val navController = rememberNavController()
+    val destination by navController.currentBackStackEntryAsState()
     val settings = appContainer.stagePreferences
     val projects by appContainer.projectVaultRepository.projects.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -59,7 +62,7 @@ fun CamStageAppShell(
 
     Scaffold(
         modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = if (destination?.destination?.route == CamStageRoutes.STAGE) Color.Black else MaterialTheme.colorScheme.background,
     ) { innerPadding ->
         NavHost(
             navController = navController,

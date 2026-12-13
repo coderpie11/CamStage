@@ -1,7 +1,10 @@
 package com.camstage.feature.stage
 
 import androidx.compose.foundation.border
+import android.hardware.display.DisplayManager
 import android.view.SurfaceHolder
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import android.view.SurfaceView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.*
@@ -53,7 +56,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
     val recorder = remember(renderer) { createRecorder(project.id, renderer, mixer) }
     val context = LocalContext.current
     val micPermission = android.Manifest.permission.RECORD_AUDIO
-    var allowed by remember { mutableStateOf(context.checkSelfPermission(micPermission) == 0) }
+    var allowed by remember { mutableStateOf(context.checkSelfPermission(micPermission) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
     fun applyAudio(value: AudioMixerConfig) {
         mixer.setConfig(value.copy(isMicMuted = !allowed || value.isMicMuted))
         renderer.setMicLive(allowed && !value.isMicMuted)
@@ -70,7 +73,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
         changeAudio(audio.copy(isMicMuted = !it))
     }
     LifecycleResumeEffect(mixer) {
-        allowed = context.checkSelfPermission(micPermission) == 0
+        allowed = context.checkSelfPermission(micPermission) == android.content.pm.PackageManager.PERMISSION_GRANTED
         applyAudio(audio)
         mixer.setResumed(true)
         onPauseOrDispose {
@@ -129,9 +132,30 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
     }
     val ratio = aspect.widthRatio.toFloat() / aspect.heightRatio
     val owner = LocalLifecycleOwner.current
-    val rotation = LocalView.current.display?.rotation ?: 0
+    val view = LocalView.current
+    var rotation by remember(view) { mutableIntStateOf(view.display?.rotation ?: 0) }
+    // A half turn may leave window dimensions unchanged. ROTATION_0 is the
+    // display's natural orientation, including landscape-natural tablets.
+    DisposableEffect(view) {
+        val manager = context.getSystemService(DisplayManager::class.java)
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(id: Int) = Unit
+            override fun onDisplayRemoved(id: Int) = Unit
+            override fun onDisplayChanged(id: Int) {
+                view.display?.let { rotation = it.rotation }
+            }
+        }
+        manager.registerDisplayListener(listener, null)
+        view.display?.let { rotation = it.rotation }
+        onDispose { manager.unregisterDisplayListener(listener) }
+    }
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
     val permission = android.Manifest.permission.CAMERA
-    var granted by remember { mutableStateOf(context.checkSelfPermission(permission) == 0) }
+    var granted by remember { mutableStateOf(context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
+    LifecycleResumeEffect(permission) {
+        granted = context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        onPauseOrDispose { }
+    }
     var available by remember { mutableStateOf(true) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     var asked by rememberSaveable { mutableStateOf(false) }
@@ -175,9 +199,14 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
     }
     var sheet by remember { mutableStateOf(false) }
     var presets by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        // Use only the space outside the aspect-locked canvas. Never resize the
+        // project, or change touch coordinates, to make room for controls.
+        val gutter = (maxWidth - maxHeight * ratio) / 2
+        val sideControls = maxWidth >= 600.dp && gutter >= 80.dp
         // Give transport its own strip outside the touch canvas, even with the camera at bottom center.
-        Box(Modifier.padding(bottom = if (showDeck) 148.dp else 0.dp).aspectRatio(ratio)) {
+        Box(Modifier.padding(bottom = if (showDeck) 148.dp else 0.dp).aspectRatio(ratio)
+            .onSizeChanged { viewport = it }) {
             AndroidView(factory={ context -> SurfaceView(context).apply {
                 holder.addCallback(object: SurfaceHolder.Callback {
                     override fun surfaceCreated(holder:SurfaceHolder) = Unit
@@ -187,8 +216,8 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
                 })
             } },modifier=Modifier.fillMaxSize())
             // Decide ownership on first contact and keep it for the entire gesture.
-            if (ink.drawing && slide != null) DrawingSurface(ink, slide.id)
-            else Box(Modifier.fillMaxSize().pointerInput(active, config.isLocked, prefs.enableEdgeTapNavigation, ratio) {
+            if (ink.drawing && slide != null) key(viewport, rotation) { DrawingSurface(ink, slide.id) }
+            else Box(Modifier.fillMaxSize().pointerInput(active, config.isLocked, prefs.enableEdgeTapNavigation, ratio, viewport, rotation) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val w = size.width.toFloat()
@@ -255,7 +284,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
             Text("${if (count == 0) 0 else current + 1} / $count", color = Color.White,
                 style = MaterialTheme.typography.labelLarge)
             var menu by remember { mutableStateOf(false) }
-            Box {
+            Box(Modifier.weight(1f, fill = false)) {
                 StageTextButton("Change slide transition", { menu = true }) {
                     Text(style.displayName, color = Color.White, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -268,11 +297,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
         if (ink.drawing) {
             AnnotationToolbar(ink, Modifier.align(Alignment.BottomCenter).padding(6.dp))
         }
-        if (!ink.drawing) Row(Modifier.align(Alignment.BottomCenter).padding(8.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .93f), MaterialTheme.shapes.extraLarge)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.extraLarge)
-            .horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically) {
+        if (!ink.drawing) StageControlBar(sideControls, gutter) {
             RecordingButtons(recording)
             StageIconButton("Draw behind camera", ink::toggle, enabled = slide != null) {
                 Icon(Icons.Outlined.Edit, "Draw mode")
@@ -335,6 +360,24 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
                     saveCamera(config)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.StageControlBar(side: Boolean, gutter: androidx.compose.ui.unit.Dp,
+                                     content: @Composable () -> Unit) {
+    val shape = MaterialTheme.shapes.extraLarge
+    val bar = Modifier.align(if (side) Alignment.CenterEnd else Alignment.BottomCenter)
+        .padding(8.dp)
+        .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .93f), shape)
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        if (side) {
+            Column(bar.widthIn(max = gutter - 16.dp).verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally) { content() }
+        } else {
+            Row(bar.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) { content() }
         }
     }
 }

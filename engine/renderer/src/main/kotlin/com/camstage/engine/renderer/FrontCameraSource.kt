@@ -77,6 +77,7 @@ internal class FrontCameraSource(
         val size = request.resolution
         private var bufferRotation = 0
         private var hasCameraTransform = true
+        private var transformationKnown = false
         // Camera2 normally supplies sensor orientation in the texture matrix.
         // Processed buffers instead carry a remaining clockwise rotation in CameraX.
         val rotation: Int
@@ -85,6 +86,7 @@ internal class FrontCameraSource(
             request.setTransformationInfoListener({ command -> handler.post(command) }) { info ->
                 bufferRotation = info.rotationDegrees
                 hasCameraTransform = info.hasCameraTransform()
+                transformationKnown = true
                 redraw()
             }
             stream.setDefaultBufferSize(size.width, size.height)
@@ -114,7 +116,7 @@ internal class FrontCameraSource(
                 stream.getTransformMatrix(transform)
                 ready = true
             }
-            return ready
+            return ready && transformationKnown
         }
     }
 }

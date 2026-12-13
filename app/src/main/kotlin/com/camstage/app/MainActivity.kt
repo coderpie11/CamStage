@@ -21,15 +21,19 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var stageVolume: ((Boolean)->Unit)? = null
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        val navigate = stageVolume
-        val next = event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN
-        if (navigate != null && (next || event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP)) {
-            if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) navigate(next)
-            return true
-        }
-        return super.dispatchKeyEvent(event)
+    private fun handleVolume(code: Int, event: android.view.KeyEvent): Boolean {
+        val navigate = stageVolume ?: return false
+        val next = code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN
+        if (!next && code != android.view.KeyEvent.KEYCODE_VOLUME_UP) return false
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) navigate(next)
+        return true
     }
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent) =
+        handleVolume(keyCode, event) || super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent) =
+        handleVolume(keyCode, event) || super.onKeyUp(keyCode, event)
 
     private var pendingSharedUris by mutableStateOf<List<Uri>>(emptyList())
 
@@ -94,7 +98,7 @@ class MainActivity : ComponentActivity() {
 
     private fun consumeShareIntent(intent: Intent?) {
         if (intent == null) return
-        val extracted = when (intent.action) {
+        val extracted = try { when (intent.action) {
             Intent.ACTION_SEND -> {
                 val single = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
                 listOfNotNull(single)
@@ -106,7 +110,11 @@ class MainActivity : ComponentActivity() {
             else -> emptyList()
         }.ifEmpty {
             extractClipDataUris(intent)
-        }.distinct()
+        }.filter { it.scheme == "content" && !it.authority.isNullOrBlank() }.distinct()
+        } catch (_: RuntimeException) {
+            // Invalid Parcelable types or malformed extras from another app.
+            return
+        }
 
         if (extracted.isNotEmpty()) {
             pendingSharedUris = extracted

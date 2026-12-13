@@ -1,92 +1,169 @@
-# CamStage
+<p align="center"><img src="docs/assets/camstage-logo.png" width="140" alt="CamStage lens"></p>
+<h1 align="center">CamStage</h1>
+<p align="center"><strong>Present, draw and record on Android phones, tablets and foldables.</strong><br>100% offline · Zero AI · Dual-surface OpenGL ES 3.0 recording</p>
 
-**CamStage** is an offline-first, open-source native Android presentation and picture-in-picture recording studio. Present images, animated GIFs, and video clips with GPU-accelerated GLSL transitions, live annotations rendered behind a customizable circular front-camera overlay, and hardware-encoded MP4 recording—with zero cloud dependencies, zero network permissions, and zero screen-capture overlays in your final video.
+<p align="center">
+  <img alt="Android 10–15" src="https://img.shields.io/badge/Android_10–15-API_29–35-34775B">
+  <img alt="Phones and tablets" src="https://img.shields.io/badge/Phones_%26_Tablets-Adaptive-343943">
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.2.21-764ABC">
+  <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack-Compose-315B97">
+  <img alt="OpenGL ES 3.0" src="https://img.shields.io/badge/OpenGL_ES-3.0-B71837">
+  <img alt="INTERNET permission absent" src="https://img.shields.io/badge/INTERNET-None-34775B">
+  <img alt="Zero MediaProjection" src="https://img.shields.io/badge/Zero-MediaProjection-34775B">
+  <img alt="JUnit tests" src="https://img.shields.io/badge/JUnit-144_passed-34775B">
+  <a href="https://github.com/coderpie11/CamStage/releases/latest"><img alt="Latest release APK" src="https://img.shields.io/badge/Latest_release-APK-B71837"></a>
+  <a href="LICENSE"><img alt="Apache 2.0 license" src="https://img.shields.io/badge/License-Apache_2.0-343943"></a>
+</p>
 
----
+<p align="center">
+<a href="#why-camstage">Why CamStage</a> · <a href="#features">Features</a> · <a href="#architecture">Architecture</a> · <a href="#privacy">Privacy</a> · <a href="#screenshots">Screenshots</a> · <a href="#build-from-source">Build From Source</a> · <a href="#contributing">Contributing</a>
+</p>
 
-## Key Capabilities
+## Why CamStage?
 
-- **100% Offline & Private:** Zero `INTERNET` permission, zero AI SDKs, zero analytics, and zero external uploads.
-- **Non-Destructive Project Vault:** Imports media from the in-app picker or Android Gallery Share Sheet (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`) into isolated project storage (`filesDir/Projects/<projectId>/`) without touching originals.
-- **Dual-Surface GPU Recording:** Renders directly to both the live preview and a hardware `MediaCodec` `InputSurface` via OpenGL ES 3.0—no `MediaProjection` or `FLAG_SECURE` hacks, and zero UI controls leaked into recorded MP4s.
-- **4-Layer Presentation Pipeline:**
-  1. **Layer 1 (Stage & Transitions):** Slides (`9:16` or `16:9`) with compulsory fit/fill framing and 10 lockable GLSL transitions.
-  2. **Layer 2 (Live Annotations):** Pen & highlighter strokes strictly behind your camera—persistent transparent PNG overlays for images, session-scoped memory for videos/GIFs.
-  3. **Layer 3 (Circular Front Camera):** `CameraX` circular feed with drag/pinch/lock, 6 one-tap snap presets (including Full-Screen Circle), and customizable solid/gradient/animated RGB borders.
-  4. **Layer 4 (Ephemeral Compose HUD):** On-screen-only playback seekbar, mic/clip mutes, toolbars, countdowns, and recording indicators.
-- **Zero-Echo Dual Audio:** Mixes `AudioRecord` (`AcousticEchoCanceler`) and an internal `Media3` `AudioProcessor` PCM tap in a lock-free mixer with true pause/resume PTS timestamp stitching.
+Pause a video on the exact frame you need. Circle a detail, move your camera out of the way and finish explaining. The saved lesson includes the video, your marks and your voice. Your audience never sees the seek bar, tool palette or resize handles.
 
----
+| What matters during a take | CamStage | Typical Android screen recorder | Desktop [OBS](https://obsproject.com/) / [Loom](https://www.loom.com/screen-recorder) |
+| --- | --- | --- | --- |
+| Presenter controls in the file | Always excluded | Visible if captured with the screen | Depends on the captured source and overlay setup |
+| Android MediaProjection | Never used | Common in third-party apps | Desktop capture uses other APIs |
+| Ink behind the camera | Fixed layer order | Depends on the app being captured | Depends on scene or tool setup |
+| Echo control | Digital clip audio plus mic echo control | Device and app dependent | Audio routing and filters vary |
+| Return to a draft across sessions | Continue and join compatible takes locally | Often separate files | Workflow varies by tool |
+| One Android APK for phones and tablets | Yes | Varies by vendor | Desktop apps require a computer |
+| Offline privacy | No Internet permission or account | Check individual permissions | OBS supports local recording. Loom emphasizes sharing |
 
-## Tech Stack
+## Screenshots
 
-| Layer | Technology |
-| :--- | :--- |
-| **Language** | Kotlin `2.2.21` |
-| **UI & Theme** | Jetpack Compose, Material 3 (4-Color Light/Dark System), Navigation Compose |
-| **Camera** | AndroidX `CameraX` (`SurfaceTexture` -> OpenGL ES 3.0) |
-| **Media Playback** | AndroidX `Media3` (`ExoPlayer` + custom `AudioProcessor` PCM tap) |
-| **GPU Rendering** | `OpenGL ES 3.0` + EGL dual-surface pipeline + custom GLSL shaders |
-| **Recording & Muxing** | Hardware `MediaCodec` (H.264 / AAC), `MediaMuxer` |
-| **Persistence** | `Kotlinx Serialization` JSON (`project.json`), Jetpack `DataStore` Preferences, `MediaStore` export |
-| **DI & Build** | Manual `AppContainer` constructor DI, Gradle `8.13` Version Catalog, AGP `8.13.2` |
+<p align="center"><img src="docs/assets/demo.gif" width="70%" alt="Demo pending · switch slides, annotate and reposition the camera"></p>
+<table>
+<tr>
+<td width="33%"><img src="docs/assets/01_home_projects.png" width="100%" alt="Projects"><br>Project vault</td>
+<td width="33%"><img src="docs/assets/02_stage_live_drawing.png" width="100%" alt="Stage"><br>Live drawing</td>
+<td width="33%"><img src="docs/assets/03_camera_polygons.png" width="100%" alt="Camera"><br>Camera framing</td>
+</tr>
+<tr>
+<td><img src="docs/assets/04_transition_preview.png" width="100%" alt="Transition preview"><br>Transition lab</td>
+<td><img src="docs/assets/05_studio_drawer.png" width="100%" alt="Studio menu"><br>Studio menu</td>
+<td><img src="docs/assets/06_recordings_tab.png" width="100%" alt="Recordings"><br>Finished takes</td>
+</tr>
+</table>
 
----
+Gallery slots are ready for [real device captures](docs/assets/README_SCREENSHOTS.md).
 
-## Multi-Module Architecture
+## Features
 
-```text
-CamStage/
-├── app/                 # Application entry, manual AppContainer DI, MainActivity, NavHost
-├── core/
-│   ├── model/           # Pure Kotlin JVM domain models & JSON schemas (zero Android imports)
-│   ├── theme/           # Material 3 4-color Light/Dark palette, typography, CamStageTheme
-│   └── storage/         # DataStore preferences, Project Vault, MediaStore export
-├── engine/
-│   ├── renderer/        # OpenGL ES 3.0 dual-surface EGL, GLSL transitions, camera/border shaders
-│   ├── audio/           # AudioRecord (AEC), Media3 AudioProcessor PCM tap, lock-free PCM mixer
-│   └── recorder/        # Hardware MediaCodec (H.264/AAC), MediaMuxer, PTS pause-offset stitching
-└── feature/
-    ├── projects/        # Project vault home screen, create/rename/delete, share intake
-    ├── editor/          # Slide sequence organizer & Slide Fit / Background Fill editor
-    ├── stage/           # Live presentation stage, Layer 4 Compose HUD, gestures & navigation
-    └── settings/        # Theme Sun/Moon toggle, recording quality, transitions, border presets
+### 1. Project vault and sequence editor
+
+Create a **9:16** short or **16:9** lesson. Import images, animated GIFs, WebP and video through the picker or Android share sheet. CamStage copies each item into private storage. Drag handles to reorder, then confirm each slide’s framing. Extend the edges, blur the background, choose a solid fill or zoom and pan. Check small text in the full-screen inspector.
+
+### 2. GPU Stage and ten transitions
+
+Try the actual shaders on three offline slides. Swipe or tap Prev and Next, then choose **Set Transition**. Animated transitions take 250 ms. Crisp Instant Cut is immediate. On Stage, tap left or right, or use Volume Up to go back and Volume Down to advance. Hold controls for hints.
+
+### 3. Precision camera studio
+
+Switch the camera off, mirror a front-facing presenter or use the rear camera for readable text. Preview both aspects. Choose a circle or 3–10 sides, adjust the border and try moving RGB. A four-sided box expands to 100% on either axis with eight preview handles. Corner and center snaps preserve size. Return from a full-screen presenter view to your saved dimensions.
+
+### 4. Drawing and diagrams
+
+Draw behind the camera with Pen, Highlighter, Arrow, shapes and multi-line text. Move one object or marquee-select a group. Erase complete strokes in one undoable gesture. Ink lasts for the session. **Download** saves a PNG of the current slide or moving frame with ink, without camera or controls.
+
+### 5. Video deck and dual audio
+
+Clips arrive paused on frame one and stop on the final frame. Scrub or jump ±5 seconds. Monitor the mic ring and mute mic and clip independently. A digital PCM tap keeps clip sound in the mix even when the speaker is muted for recording. Device echo cancellation and noise suppression depend on hardware. For the cleanest take, silence the speaker or use headphones.
+
+### 6. Hardware MP4 and resumable drafts
+
+Choose 720p or 1080p at 30 or 60 FPS. CamStage checks hardware H.264 support, adjusts bitrate and can step down to 30 FPS or 720p with a notice. A compatible hardware encoder is necessary to record. Presentation works independently.
+
+A three-second countdown precedes capture. Pause and resume without recording the break. After a lock or exit, choose **Continue**, **Save Old** or **Delete Old**. Compatible segments join without re-encoding. Stop to publish to `Movies/CamStage/`, then play or share from Recordings. Abrupt process loss can discard an open segment since the last checkpoint.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    L1["1 · Slide, fill and GLSL transition"] --> L2["2 · Annotation texture"]
+    L2 --> L3["3 · Optional CameraX texture and border"]
+    L3 --> F["StageCompositeFbo"]
+    F --> P["Preview EGLSurface"]
+    P --> D["Preview-only eight-dot handles"]
+    D --> V["Device display"]
+    U["4 · Compose HUD and controls"] --> V
+    F --> E["MediaCodec input EGLSurface"]
+    E --> H["Hardware H.264"]
+    H --> M["MediaMuxer"]
+    A["AudioRecord mic + Media3 clip PCM"] --> X["PCM mixer"]
+    X --> C["AAC-LC"]
+    C --> M
+    M --> S["Private MP4 segments"]
+    S --> G["Movies/CamStage/*.mp4"]
 ```
 
-### 4-Layer Dual-Surface Pipeline
+The project aspect determines the composite. The window determines the preview size. Both surfaces read the same scene, while only the display receives controls. A separate export path uses Layers 1 and 2 for annotated PNGs.
 
-```text
-[Layer 1: Slide + Fill + GLSL Transition] ─┐
-[Layer 2: Live Annotation Texture       ] ─┼─► OpenGL ES 3.0 FBO ─┬─► Preview Surface (Screen)
-[Layer 3: Circular Camera + Border      ] ─┘                      └─► MediaCodec InputSurface (MP4)
+<details>
+<summary>Eleven Gradle modules and their internal dependencies</summary>
 
-[Layer 4: Compose HUD (Controls / Seekbar / REC)] ──► Screen Overlay ONLY (Never Recorded)
-```
+| Module | Role | Depends on |
+| --- | --- | --- |
+| `:core:model` | Pure Kotlin models, math, serialization | None |
+| `:core:theme` | Material 3 and shared controls | model |
+| `:core:storage` | Vault, DataStore, MediaStore, drafts | model |
+| `:engine:renderer` | EGL, shaders, CameraX, Media3 | model |
+| `:engine:audio` | Mic and digital PCM mix | model |
+| `:engine:recorder` | Codec negotiation, timestamps and muxing | model, renderer, audio |
+| `:feature:projects` | Home, recordings and intake | model, theme, storage |
+| `:feature:editor` | Ordering and framing | model, theme, storage |
+| `:feature:settings` | Drawer, controls and previews | model, theme, storage |
+| `:feature:stage` | Presentation HUD and session | all core and engine modules |
+| `:app` | AppContainer, navigation and intent routing | all ten other modules |
 
----
+</details>
 
-## Local Build & Install
+## Privacy
 
-### Prerequisites
-- JDK 17 (e.g., Eclipse Temurin 17)
-- Android SDK (`platforms;android-35`, `build-tools;35.0.0`)
-- Configure `local.properties` in the repository root:
-  ```properties
-  sdk.dir=C\:\\dev\\android-sdk
-  ```
+| Permission or API | Packaged behavior |
+| --- | --- |
+| `CAMERA` | Requested for the optional camera overlay |
+| `RECORD_AUDIO` | Requested for microphone input |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | Absent |
+| `READ_MEDIA_*`, legacy storage permissions | Absent. Picker grants, private copies and app-owned MediaStore exports |
+| MediaProjection | Unused. No screen recording prompt |
 
-### Build & Run Unit Tests
+The APK also declares an app-private receiver permission. There are no analytics, AI services, cloud accounts or in-app network clients. Sharing opens another app of your choice. GitHub badges are web documentation only.
+
 ```powershell
-.\gradlew.bat assembleDebug testDebugUnitTest
+& "$env:ANDROID_HOME\build-tools\35.0.0\aapt2.exe" dump permissions app\build\outputs\apk\debug\app-debug.apk
 ```
 
-### Install on Connected Device (`adb`)
+## Download
+
+Look for the universal APK in [GitHub Releases](https://github.com/coderpie11/CamStage/releases/latest). If no APK is published yet, build locally. One APK includes arm64-v8a, armeabi-v7a, x86_64 and x86. OpenGL ES 3.0 is required. Cameras, autofocus and a microphone are optional. Accessory support depends on the device’s Android drivers.
+
+## Build from source
+
+Use JDK 17, Android SDK Platform 35, Build Tools 35.0.0 and Platform Tools. Set `JAVA_HOME` and `ANDROID_HOME`, and put Platform Tools on PATH. The Gradle 8.13 wrapper uses AGP 8.13.2, Kotlin 2.2.21 and Compose BOM 2025.05.00. Minimum API 29, target and compile API 35. First builds need cached dependencies or a connection to fetch build tools.
+
 ```powershell
-.\gradlew.bat installDebug
+git clone https://github.com/coderpie11/CamStage.git
+cd CamStage
+.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain
+adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
----
+The Phase 11 verification suite contains **144 JUnit 4 tests** across model, storage, audio and recorder modules. See [PROGRESS.md](PROGRESS.md) for device coverage and outstanding checks.
+
+## Roadmap
+
+- Verify camera orientation, live resizing and recorded output on physical tablets and foldables.
+- Exercise hardware fallback, sustained capture, thermals and A/V sync across chipset families.
+- Add real showcase captures and publish a signed universal release.
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Include the device, Android version and reproduction steps in [issues](https://github.com/coderpie11/CamStage/issues/new/choose). If CamStage helps you teach, [star the repository](https://github.com/coderpie11/CamStage).
 
 ## License
 
-Licensed under the **MIT License** (placeholder — add full `LICENSE` text before public release).
+Copyright 2026 Kishlay Choudhary. Distributed under the [Apache License 2.0](LICENSE).

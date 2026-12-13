@@ -55,6 +55,7 @@ internal fun AudioButtons(engine: DualAudioMixerEngine, micOff: Boolean, clipOff
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun VideoDeck(renderer: DualSurfaceStageRenderer, id: String, modifier: Modifier) {
     val state by renderer.videoPlaybackState.collectAsState()
@@ -66,7 +67,7 @@ internal fun VideoDeck(renderer: DualSurfaceStageRenderer, id: String, modifier:
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
                 StageIconButton("Back five seconds", { renderer.seekVideoBy(-5000) }, enabled = end > 0) {
                     Icon(Icons.Outlined.Replay5, "Back 5 seconds")
                 }
@@ -80,7 +81,7 @@ internal fun VideoDeck(renderer: DualSurfaceStageRenderer, id: String, modifier:
                 Text(formatDurationMs(position) + " / " + formatDurationMs(end),
                     style = MaterialTheme.typography.labelMedium, maxLines = 1)
             }
-            Slider(position.toFloat(), { scrub = it }, Modifier.height(32.dp),
+            Slider(position.toFloat(), { scrub = it }, Modifier.height(48.dp),
                 enabled = end > 0, valueRange = 0f..end.coerceAtLeast(1).toFloat(),
                 onValueChangeFinished = {
                     scrub?.let { renderer.seekVideoTo(it.toLong()) }

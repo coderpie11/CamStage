@@ -58,7 +58,7 @@ internal class MicAudioCapturer(private val context: Context) : AutoCloseable {
         recorder?.let { runCatching { it.stop() } }
         effects.forEach { runCatching { it.release() } }
         effects.clear()
-        recorder?.release()
+        runCatching { recorder?.release() }
         recorder = null
     }
 }

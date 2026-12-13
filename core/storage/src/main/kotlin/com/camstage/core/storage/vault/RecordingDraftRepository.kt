@@ -20,21 +20,27 @@ class RecordingDraftRepository(private val projectsRoot: File) : RecordingDraftS
     override fun loadDraft(projectId: String): RecordingDraft? {
         val manifest = File(folder(projectId), "draft.json")
         if (!manifest.exists()) return null
-        return json.decodeFromString(RecordingDraft.serializer(), manifest.readText()).also {
-            check(it.projectId == projectId)
-            validate(it)
+        val draft = try {
+            json.decodeFromString(RecordingDraft.serializer(), manifest.readText())
+        } catch (_: IllegalArgumentException) {
+            null
         }
+        if (draft != null && draft.projectId == projectId && valid(draft)) return draft
+        // Preserve every original byte, including salvageable MP4s. A failed
+        // move propagates so recording cannot overwrite the damaged manifest.
+        val dir = folder(projectId)
+        Files.move(dir.toPath(), File(dir.parentFile, "damaged-draft-${java.util.UUID.randomUUID()}").toPath(), ATOMIC_MOVE)
+        throw IllegalStateException("Damaged draft set aside. Tap Record again to start a new take.")
     }
 
-    private fun validate(draft: RecordingDraft) {
-        check(draft.segments.isNotEmpty() && draft.segments.all {
+    private fun valid(draft: RecordingDraft) =
+        draft.segments.isNotEmpty() && draft.segments.all {
             val file = segmentFile(draft.projectId, it)
             file.isFile && file.length() > 0
-        }) { "An unfinished recording segment is missing" }
-    }
+        }
 
     override fun saveDraft(draft: RecordingDraft) {
-        validate(draft)
+        check(valid(draft)) { "An unfinished recording segment is missing" }
         val dir = folder(draft.projectId)
         val temp = File(dir, "draft.json.tmp")
         val data = json.encodeToString(RecordingDraft.serializer(), draft).toByteArray()

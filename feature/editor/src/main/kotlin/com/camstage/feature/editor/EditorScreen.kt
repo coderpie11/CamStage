@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -70,6 +72,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -167,6 +171,9 @@ fun EditorScreen(
         }
     }
 
+    val compact = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.width < 400.dp.roundToPx() || fontScale > 1.3f
+    }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -185,7 +192,7 @@ fun EditorScreen(
                     Column {
                         Text(project?.name ?: "Editor", style = MaterialTheme.typography.titleMedium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        project?.let { doc ->
+                        if (LocalDensity.current.fontScale <= 1.3f) project?.let { doc ->
                             val count = displaySlides.size
                             Text("${doc.aspectRatio.shortBadge}   •   $count " + if (count == 1) "slide" else "slides",
                                 style = MaterialTheme.typography.labelMedium, maxLines = 1,
@@ -201,14 +208,13 @@ fun EditorScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.AddPhotoAlternate,
-                            contentDescription = null,
+                            contentDescription = if (compact) "Add Media" else null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Add Media",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
+                        if (!compact) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Add Media", style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                     Spacer(modifier = Modifier.width(6.dp))
                     Button(
@@ -226,14 +232,13 @@ fun EditorScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.PlayArrow,
-                            contentDescription = null,
+                            contentDescription = if (compact) "Stage" else null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Stage",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
+                        if (!compact) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Stage", style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -246,7 +251,10 @@ fun EditorScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .wrapContentWidth(Alignment.CenterHorizontally)
+                .widthIn(max = 840.dp)
+                .fillMaxWidth(),
         ) {
             if (isImporting) {
                 LinearProgressIndicator(
@@ -321,6 +329,7 @@ fun EditorScreen(
                 val unresolvedCount = displaySlides.count { it.fillConfig.mode == FillMode.UNRESOLVED }
                 if (unresolvedCount > 0) {
                     UnresolvedFillBanner(
+                        compact = compact,
                         unresolvedCount = unresolvedCount,
                         onConfigureNow = onConfigureUnresolvedSlides,
                     )
@@ -342,6 +351,7 @@ fun EditorScreen(
                         }
 
                         SlideSequenceCard(
+                            narrow = compact,
                             index = index,
                             totalCount = displaySlides.size,
                             slide = slide,
@@ -455,6 +465,7 @@ fun EditorScreen(
 
 @Composable
 private fun UnresolvedFillBanner(
+    compact: Boolean,
     unresolvedCount: Int,
     onConfigureNow: () -> Unit,
 ) {
@@ -502,7 +513,7 @@ private fun UnresolvedFillBanner(
                 onClick = onConfigureNow,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             ) {
-                Text(
+                if (compact) Icon(Icons.Outlined.Tune, "Configure now") else Text(
                     text = "Configure Now",
                     style = MaterialTheme.typography.labelMedium,
                 )
@@ -513,6 +524,7 @@ private fun UnresolvedFillBanner(
 
 @Composable
 private fun SlideSequenceCard(
+    narrow: Boolean,
     index: Int,
     totalCount: Int,
     slide: SlideItem,
@@ -596,7 +608,7 @@ private fun SlideSequenceCard(
                     imageLoader = imageLoader,
                     contentDescription = slide.originalFileName,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(74.dp, 86.dp).clip(RoundedCornerShape(12.dp))
+                    modifier = Modifier.size(if (narrow) 48.dp else 74.dp, 86.dp).clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 )
                 Surface(Modifier.padding(4.dp), shape = RoundedCornerShape(7.dp),
@@ -635,14 +647,14 @@ private fun SlideSequenceCard(
                         color = MaterialTheme.colorScheme.background,
                     ) {
                         Text(
-                            text = typeLabel,
+                            text = typeLabel, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
 
-                    if (slide.widthPx > 0 && slide.heightPx > 0) {
+                    if (!narrow && slide.widthPx > 0 && slide.heightPx > 0) {
                         Text(
                             text = "${slide.widthPx}×${slide.heightPx}", maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelMedium,
@@ -657,7 +669,7 @@ private fun SlideSequenceCard(
                         color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
                     ) {
                         Text(
-                            text = "Fill Required",
+                            text = "Fill Required", maxLines = 2, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -673,7 +685,7 @@ private fun SlideSequenceCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Icon(
+                            if (!narrow) Icon(
                                 imageVector = Icons.Outlined.Tune,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
@@ -681,6 +693,7 @@ private fun SlideSequenceCard(
                             )
                             Text(
                                 text = slide.fillConfig.mode.displayChipLabel(),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -691,11 +704,11 @@ private fun SlideSequenceCard(
 
             // Precision Move Up / Down + Delete controls
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row {
+                val moveButtons: @Composable () -> Unit = {
                     IconButton(
                         onClick = onMoveUp,
                         enabled = index > 0,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.KeyboardArrowUp,
@@ -706,7 +719,7 @@ private fun SlideSequenceCard(
                     IconButton(
                         onClick = onMoveDown,
                         enabled = index < totalCount - 1,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.KeyboardArrowDown,
@@ -715,9 +728,10 @@ private fun SlideSequenceCard(
                         )
                     }
                 }
+                if (narrow) moveButtons() else Row { moveButtons() }
                 IconButton(
                     onClick = onDelete,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.DeleteOutline,

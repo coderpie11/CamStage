@@ -90,6 +90,7 @@ data class CameraBoxPixels(val x: Float, val y: Float, val halfWidth: Float, val
 /** The measured preview bounds, including any letterbox offset in the caller's coordinate space. */
 data class StageViewport(val width: Float, val height: Float, val left: Float = 0f, val top: Float = 0f) {
     fun cameraHit(config: CameraOverlayConfig, x: Float, y: Float, grip: Float): Pair<Int, Int>? {
+        if (!width.isFinite() || !height.isFinite() || width <= 0f || height <= 0f) return null
         val px = x - left
         val py = y - top
         if (!config.isCameraEnabled || config.isLocked || px !in 0f..width || py !in 0f..height) return null
@@ -115,8 +116,8 @@ object CameraLayoutMath {
 
     fun normalized(c: CameraOverlayConfig) = c.copy(
         polygonSides = normalizeSides(c.polygonSides),
-        boxWidthFraction = c.boxWidthFraction.coerceIn(boxSizeRange),
-        boxHeightFraction = c.boxHeightFraction.coerceIn(boxSizeRange),
+        boxWidthFraction = c.boxWidthFraction.takeIf { it.isFinite() }?.coerceIn(boxSizeRange) ?: .36f,
+        boxHeightFraction = c.boxHeightFraction.takeIf { it.isFinite() }?.coerceIn(boxSizeRange) ?: .36f,
         rotationDegrees = if (c.rotationDegrees == 180f) 180f else 0f,
     )
 
@@ -135,7 +136,7 @@ object CameraLayoutMath {
 
     val diameterRange = .16f.. .85f
     // Full-screen mode and existing Stage pinch settings can exceed the slider maximum.
-    fun clampRadius(radiusFraction: Float) = radiusFraction.coerceIn(diameterRange.start / 2, .46f)
+    fun clampRadius(radiusFraction: Float) = if (radiusFraction.isNaN()) .16f else radiusFraction.coerceIn(diameterRange.start / 2, .46f)
 
     fun clampCenter(centerX: Float, centerY: Float, radiusFraction: Float, stageAspectRatio: Float): Pair<Float, Float> {
         require(stageAspectRatio > 0)
@@ -153,10 +154,12 @@ object CameraLayoutMath {
             clampAxis(shape.centerX, dx) to clampAxis(shape.centerY, dy)
         } else clampCenter(config.centerX, config.centerY, config.radiusFraction, aspect)
         return shape.copy(centerX = x, centerY = y, radiusFraction = clampRadius(config.radiusFraction),
-            borderWidthFraction = config.borderWidthFraction.coerceIn(0f, .14f), rgbSpeed = config.rgbSpeed.coerceIn(.25f, 3f))
+            borderWidthFraction = config.borderWidthFraction.takeIf { it.isFinite() }?.coerceIn(0f, .14f) ?: .055f,
+            rgbSpeed = config.rgbSpeed.takeIf { it.isFinite() }?.coerceIn(.25f, 3f) ?: 1f)
     }
 
     fun pixels(config: CameraOverlayConfig, width: Int, height: Int): CameraCircle {
+        if (width <= 0 || height <= 0) return CameraCircle(0f, 0f, 0f)
         val c = bounded(config, width.toFloat() / height)
         return CameraCircle(c.centerX * width, c.centerY * height, c.radiusFraction * minOf(width, height))
     }

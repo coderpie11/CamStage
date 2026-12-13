@@ -38,7 +38,7 @@ data class SlideViewportMath(val halfWidth: Float, val halfHeight: Float, val pa
     fun v(y: Float) = (y - panY) / (2 * halfHeight) + .5f
     companion object {
         fun fit(width: Int, height: Int, aspect: Float, config: SlideFillConfig): SlideViewportMath {
-            val ratio = width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1) / aspect
+            val ratio = width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1) / (aspect.takeIf { it.isFinite() && it > 0f } ?: 1f)
             val zoom = config.mode == FillMode.ZOOM_PAN_FILL
             val scale = if (zoom) FillTransformMath.clampZoom(config.zoomScale) else 1f
             return SlideViewportMath(minOf(1f, ratio) * scale, minOf(1f, 1f / ratio) * scale,

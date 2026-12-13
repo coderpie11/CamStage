@@ -7,10 +7,13 @@ import android.media.MediaFormat
 import android.view.Surface
 import com.camstage.core.model.PcmAudioMixer
 import com.camstage.core.model.RecordingConfig
+import com.camstage.core.model.AspectRatioPreset
 import java.nio.ByteOrder
 
 /** One worker owns both codec drains and all muxer calls. */
-internal class CodecPipeline(private val writer: SegmentWriter) : AutoCloseable {
+internal class CodecPipeline : AutoCloseable {
+    lateinit var writer: SegmentWriter
+    val inputSurface get() = checkNotNull(surface)
     private class Track {
         lateinit var codec: MediaCodec
         val info = MediaCodec.BufferInfo()
@@ -26,13 +29,12 @@ internal class CodecPipeline(private val writer: SegmentWriter) : AutoCloseable 
     private val video = Track()
     private val audio = Track()
     private var surface: Surface? = null
-    private fun encoder(format: MediaFormat, requireHardware: Boolean): MediaCodec {
+    private fun audioEncoder(format: MediaFormat): MediaCodec {
         val mime = checkNotNull(format.getString(MediaFormat.KEY_MIME))
         val candidates = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
-            .filter { it.isEncoder && !it.isAlias && (!requireHardware || it.isHardwareAccelerated) &&
+            .filter { it.isEncoder && !it.isAlias &&
                 it.supportedTypes.any { type -> type.equals(mime, true) } }
             .sortedByDescending { it.isHardwareAccelerated }
-        if (requireHardware && candidates.isEmpty()) error("This device has no hardware AVC encoder")
         var failure: Exception? = null
         for (info in candidates) {
             var codec: MediaCodec? = null
@@ -42,32 +44,67 @@ internal class CodecPipeline(private val writer: SegmentWriter) : AutoCloseable 
                 return codec
             } catch (e: Exception) {
                 failure = e
-                codec?.release()
+                runCatching { codec?.release() }
             }
         }
-        throw IllegalStateException(if (requireHardware) "Hardware AVC unavailable at this quality. Try 720p at 30 fps."
-            else "AAC encoder unavailable", failure)
+        throw IllegalStateException("AAC encoder unavailable", failure)
     }
 
-    fun start(config: RecordingConfig, width: Int, height: Int): Surface {
+    private fun hardware(): List<AvcDevice> = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+        .filter { it.isEncoder && !it.isAlias && it.isHardwareAccelerated }
+        .mapNotNull { info ->
+            runCatching {
+                val caps = info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
+                if (MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface !in caps.colorFormats) return@mapNotNull null
+                val video = checkNotNull(caps.videoCapabilities)
+                AvcDevice(info.name, video.bitrateRange.lower..video.bitrateRange.upper) { w,h,fps ->
+                    runCatching {
+                        video.isSizeSupported(w,h) && video.areSizeAndRateSupported(w,h,fps.toDouble())
+                    }.getOrDefault(false)
+                }
+            }.getOrNull()
+        }
+
+    private fun tryVideo(choice: EncoderChoice, aspect: AspectRatioPreset): Boolean {
+        val config = choice.config
+        val (width,height) = config.dimensions(aspect)
         val avc = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, config.videoBitrateMbps * 1_000_000)
+            setInteger(MediaFormat.KEY_BIT_RATE, choice.bitrate)
             setInteger(MediaFormat.KEY_FRAME_RATE, config.targetFps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
         }
+        // Some vendor codecs reject advertised formats only during configure/start.
+        var codec: MediaCodec? = null
+        var input: Surface? = null
+        try {
+            codec = MediaCodec.createByCodecName(choice.name)
+            codec.configure(avc, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            input = codec.createInputSurface()
+            codec.start()
+            video.codec = codec
+            surface = input
+            return true
+        } catch (_: Exception) {
+            runCatching { input?.release() }
+            runCatching { codec?.release() }
+            return false
+        }
+    }
+
+    fun start(config: RecordingConfig, aspect: AspectRatioPreset, continuing: Boolean): EncoderChoice {
+        val choice = encoderChoices(config, aspect, hardware(), continuing).firstOrNull { tryVideo(it, aspect) }
+            ?: error(if (continuing) "Cannot resume at this quality. Save your existing draft first."
+                else "No compatible hardware H.264 encoder is available. You can still present slides.")
         val aac = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, PcmAudioMixer.RATE, 1).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_BIT_RATE, config.audioBitrateKbps * 1000)
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, PcmAudioMixer.FRAME * 2)
         }
-        video.codec = encoder(avc, requireHardware = true)
-        surface = video.codec.createInputSurface()
-        audio.codec = encoder(aac, requireHardware = false)
-        video.codec.start()
+        audio.codec = audioEncoder(aac)
         audio.codec.start()
-        return checkNotNull(surface)
+        return choice
     }
 
     private fun drain(track: Track) {
@@ -127,7 +164,7 @@ internal class CodecPipeline(private val writer: SegmentWriter) : AutoCloseable 
     override fun close() {
         video.release()
         audio.release()
-        surface?.release()
-        writer.close()
+        runCatching { surface?.release() }
+        if (::writer.isInitialized) writer.close()
     }
 }

@@ -40,10 +40,11 @@ internal fun StudioHeader(openMenu: () -> Unit) {
         IconButton(openMenu, modifier = Modifier.size(48.dp).background(colors.surfaceVariant, CircleShape)) {
             Icon(Icons.Outlined.Menu, "Open studio menu", tint = colors.onSurface)
         }
+        val density = androidx.compose.ui.platform.LocalDensity.current
         Text(buildAnnotatedString {
             append("Cam")
             withStyle(SpanStyle(color = colors.primary)) { append("Stage") }
-        }, fontSize = 30.sp, letterSpacing = (-.8).sp, fontWeight = FontWeight.ExtraBold)
+        }, maxLines = 1, fontSize = with(density) { 30.dp.toSp() }, letterSpacing = (-.8).sp, fontWeight = FontWeight.ExtraBold)
         Image(painterResource(R.drawable.ic_camstage_inner_logo), contentDescription = null,
             modifier = Modifier.size(50.dp).background(colors.surfaceContainerHighest, CircleShape)
                 .border(1.dp, colors.outlineVariant, CircleShape).padding(2.dp))
@@ -61,8 +62,9 @@ internal fun StudioTabs(selected: StudioTab, projects: Int, recordings: Int?, ch
     BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 12.dp)
         .background(colors.surfaceVariant, CircleShape).padding(4.dp)) {
         val tabWidth = maxWidth / 2
+        val narrow = tabWidth.value / androidx.compose.ui.platform.LocalDensity.current.fontScale < 130f
         val offset by animateDpAsState(tabWidth * selected.ordinal, spring(stiffness = 550f), label = "Tab position")
-        Surface(Modifier.matchParentSize().offset(x = offset).wrapContentWidth(Alignment.Start).width(tabWidth),
+        Surface(Modifier.matchParentSize().offset { androidx.compose.ui.unit.IntOffset(offset.roundToPx(), 0) }.wrapContentWidth(Alignment.Start).width(tabWidth),
             color = colors.surfaceContainerLow, shape = CircleShape, shadowElevation = 2.dp,
             border = BorderStroke(1.dp, colors.primary.copy(.15f))) {}
         Row(Modifier.fillMaxWidth().selectableGroup()) {
@@ -74,10 +76,13 @@ internal fun StudioTabs(selected: StudioTab, projects: Int, recordings: Int?, ch
                     .heightIn(min = 48.dp).padding(horizontal = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Icon(tab.icon, null, Modifier.size(18.dp), tint)
-                    Text(tab.label, Modifier.weight(1f, fill = false), color = tint,
+                    if (!narrow) Icon(tab.icon, null, Modifier.size(18.dp), tint)
+                    Text(tab.label, Modifier.weight(1f, fill = false), color = tint, maxLines = 1,
+                        fontSize = with(androidx.compose.ui.platform.LocalDensity.current) {
+                            minOf(MaterialTheme.typography.labelLarge.fontSize.value, ((tabWidth - 12.dp) / 5.6f).toSp().value).sp
+                        },
                         style = MaterialTheme.typography.labelLarge)
-                    if (count != null && count > 0) {
+                    if (!narrow && count != null && count > 0) {
                         Text(count.toString(), color = tint, style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.background(tint.copy(.10f), CircleShape).padding(6.dp, 1.dp))
                     }

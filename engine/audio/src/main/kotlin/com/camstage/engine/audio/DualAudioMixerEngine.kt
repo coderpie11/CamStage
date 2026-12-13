@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.locks.LockSupport
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class DualAudioMixerEngine(context: Context, initial: AudioMixerConfig) : AutoCloseable {
     private val capture = MicAudioCapturer(context.applicationContext)
     private val level = MutableStateFlow(0f)

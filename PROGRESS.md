@@ -11,7 +11,7 @@
 
 ---
 
-## 10-Phase Roadmap
+## 11-Phase Roadmap
 
 - [x] **Phase 1 — Foundation, Docs, Multi-Module Scaffold & Theme System**
   - Root handoff docs (`AGENTS.md`, `SPEC.md`, `PROGRESS.md`, `README.md`)
@@ -75,8 +75,10 @@
   - About header cleanup and expanded six-part creator guide
   - Size-preserving position presets, restored custom size after expansion and interactive portrait/landscape camera framing
 
-- [ ] **Phase 10 — Final Verification, Performance Audit & Release Readiness** *(Physical USB Test: Moto G57 Power)*
-  - Full regression suite, APK size/ABI check (`arm64-v8a`, `armeabi-v7a`), clean documentation audit
+- [x] **Phase 10 — Universal Android compatibility and community documentation** *(Code complete)*
+  - Adaptive layouts, camera and viewport updates, hardware AVC negotiation, APK audit, README and contribution resources. Physical device matrix and release publishing remain pending.
+
+- [x] **Phase 11 — Automated QA and release dry run** *(Local checks passed)*
 
 ---
 
@@ -186,7 +188,41 @@
 - Camera Settings shows a local sample slide and overlay without opening CameraX. Diameter uses 16–85% of the short edge. Box dimensions use 16–100% of the corresponding axis. Orientation is a preview choice only. Stage resolves saved anchors for the project aspect. Existing manual camera lock remains available.
 - Android 15 emulator checks covered the cleaned dark About header, a 63% circle and an 80% by 36% box in the light Settings preview. The box retained both dimensions across corner and orientation changes. DataStore inspection confirmed the selected anchor and dimensions. The connected handset was left untouched.
 
-## Cumulative Progress & Gap Audit (Phases 1–9C)
+## Phase 10 handoff (2026-12-13) — Code complete
+
+- Removed ABI filtering and enabled resizable windows. Camera, any camera, front camera, autofocus and microphone are optional. OpenGL ES 3.0 remains required.
+- Projects and Recordings use one column below 600 dp, two from 600 dp and three from 960 dp. The editor centers content up to 840 dp. Settings already caps content at 720 dp and provides a compact landscape transition layout.
+- Stage keeps the project aspect and encoder framebuffer independent of window pixels. Surface changes rebuild the preview EGL output. The preview handle pass uses current output dimensions. Gesture handling restarts at viewport changes and a display listener updates CameraX target rotation even for half turns. Rendering waits for CameraX transform metadata. A wide side gutter can host the Stage controls outside the image.
+- Hardware AVC selection checks surface input, dimensions, frame rate and bitrate bounds. A rejected start releases the candidate before retry. New recordings prefer the requested mode, then 30 FPS at the requested size, then 720p30. Layer 4 reports adjustments. Drafts use the negotiated resolution and cadence. An incompatible continuation leaves the original draft intact.
+- Android 15 emulator checks used local sample projects and widths of 432, 680 and 1024 dp. Verified the three grid layouts, centered editor, camera preview, edge navigation after resizing and slide retention through rotation. On the final APK, verified that the side toolbar cleared the camera, dragged the top-left box handle after resizing and advanced to slide two by edge tap. This emulator lacks hardware AVC.
+- Replaced README.md and added LICENSE, CONTRIBUTING.md, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, docs/assets/README_SCREENSHOTS.md, docs/assets/camstage-logo.png and docs/assets/camstage-banner-mark.png. New recorder files are EncoderSelection.kt and EncoderSelectionTest.kt.
+
+## Phase 11 handoff (2026-12-13) — Automated QA
+
+### Master QA Scorecard
+
+| Category | Status | Evidence |
+| --- | --- | --- |
+| Static analysis and API safety | Fixed | All ten Android modules have Lint reports. The eleventh, pure JVM model, runs through the test gate. No errors, NewApi or InlinedApi findings. |
+| R8 release | Pass | Unsigned minified APK, six key serializers present in mapping. A separate debug-key signed optimized build opened seeded data, displayed the draft prompt, rendered Stage and connected CameraX on API 35. |
+| Boundary and fault injection | Fixed | 18 new JUnit tests cover legacy defaults, invalid geometry, navigation, history, damaged projects and drafts, PCM rates and channels, low-end encoders, segment timing and recording races. |
+| Accessibility | Fixed | 320 dp at 200% text exposed editor and Stage overflow. Checked compact actions, metadata, dark controls and video time. |
+| Window sizes | Pass | Android 15 x86_64 emulator at 240 dpi, 480×960, 960×480 and 1600×1000. Sampled Home, drawer, settings, editor and Stage. |
+| Permission handling | Pass | Denied both runtime prompts, navigated with volume keys, granted and revoked both permissions. Confirmed camera-off persisted through cold launch and Volume Down advanced to slide two. |
+| Lifecycle | Pass | Background, process stop, cold relaunch and APK replacement retained the project, theme and seeded unfinished draft. |
+| Monkey | Pass | 1,500 events reported, exit 0, seed 1797288905013. Zero crashes, ANRs or fatal signals in the run window. Two keyboard flips dropped by the emulator. Earlier boot ANRs belonged to unrelated system apps. |
+| Hardware | Device-Only | Physical rotations and folds, vendor codecs, sensors, accessories, sync, thermals and sustained memory use remain open. |
+
+### Bugs and safeguards
+
+- Corrected restricted key dispatch, Media3 opt-ins, microphone permission declaration, camera permission recheck on resume and recorder state reads in composition. Excluded private data from backup and device transfer.
+- Rejected malformed share extras, non-content URIs, inaccessible providers, unsupported types, empty files and unusable dimensions. Checked project identity, slide IDs and private media paths. Reject duplicate appends before writing. Commit metadata before deleting unreferenced assets.
+- Isolated malformed projects. Preserve a broken draft and its segments in a private damaged-draft directory before allowing a new take. This does not repair corrupt video.
+- Restored missing legacy fill defaults and bounded nonfinite camera and viewport inputs. Hardened partial EGL setup, ExoPlayer setup and independent native and audio teardown.
+- Enabled release shrinking with serializer, enum and reflection rules. Kept the release artifact unsigned.
+- Fixed oversized Home branding and tabs, narrow editor controls and labels, Stage title and playback time overflow, low-contrast icons, control descriptions and small touch targets. Exercised rapid GIF/MP4 switches with a synthetic GIF and local video. Optimized Media3 playback advanced to 00:03 of 00:10.
+
+## Cumulative Progress & Gap Audit (Phases 1–11)
 
 ### 1. Completed Deliverables per Phase
 - **Phase 1 — Foundation, Docs, Multi-Module Scaffold & Theme System:**
@@ -263,7 +299,14 @@
 - **Phase 9C — Creator handbook and camera sizing**
   - [x] Clean About header and expanded guide, fixed-size position snaps, saved normal dimensions, two preview aspects and precision sliders.
 
-### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–9C)
+- **Phase 10 — Compatibility and community**
+  - [x] Universal ABI packaging, optional hardware declarations, resizable windows, adaptive grids and editor, Stage display tracking and hardware quality fallback.
+  - [x] README, brand assets, screenshot manifest, license, contribution guide and issue templates.
+
+- **Phase 11 — QA and hardening**
+  - [x] Lint, release minification, defensive storage, cleanup, window and font fixes, emulator lifecycle tests and Monkey.
+
+### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–11)
 - Phases 1–3 have no recorded gaps. The user confirmed physical verification of Phases 4–8, including Phase 7.5 drawing and the Phase 8 follow-up.
 - Phase 8 retains the documented interruption limit. Abrupt process death can lose the open segment since the last checkpoint.
 - Phase 9A is code complete. Combined Moto verification with Phase 9B is pending. Check launcher masks, both themes, a newly recorded MP4, playback and sharing, plus edge taps and volume keys at REC 00:00 on start, resume and draft continuation. Android 10–14 were not run in this pass.
@@ -271,11 +314,11 @@
 
 - Phase 9C physical verification is pending. Compare Settings, Stage and recorded MP4 framing on Moto G57 Power in both orientations, including repeated snaps and returning from full screen.
 
+- Phase 10 is code complete. Real landscape-natural tablets, fold/unfold transitions, split-screen behavior, external accessories, vendor encoder fallback and long-run thermals and sync remain unverified on physical devices. Six gallery images and demo.gif await real captures. No signed release was published.
+- Phase 11 used one API 35 emulator. Android 10–14 runtime coverage, a TalkBack walkthrough, sustained heap/native leak profiling and the physical matrix are pending. Draft detection used a synthetic checkpoint. A fresh hardware recording and stitched export still need physical confirmation. The single-frame GIF fixture tests switches, not animation timing.
+
 ### 3. Exact Total JUnit Test Count & Build Status
-- **121 of 121 JUnit tests passed** with 0 failures, 0 errors and 0 skipped.
-  - `:core:model` passed 89 tests, including three new camera sizing and snap tests.
-  - `:core:storage` passed 8 tests.
-  - `:engine:audio` passed 14 tests.
-  - `:engine:recorder` passed 10 tests, including preparation, cancellation and retry checks.
-- **Build gate** `.\gradlew.bat assembleDebug testDebugUnitTest --no-daemon --console=plain` — BUILD SUCCESSFUL in 1m 41s, 350 actionable tasks (63 executed, 287 up-to-date).
-- aapt confirmed the packaged launcher and round icon references, both adaptive XMLs, five foreground densities, background color and both `ic_camstage_inner_logo` and `ic_github`. Only CAMERA and RECORD_AUDIO are requested Android platform permissions. The app-private receiver permission remains. No INTERNET or storage permissions. Source checks found no MediaProjection, FLAG_SECURE, Compose imports in engine modules or Android imports in the pure model.
+- **144/144 JUnit tests passed, 0 failures, 0 errors, 0 skipped.** Model 94, storage 15, audio 16, recorder 19.
+- `.\gradlew.bat assembleDebug testDebugUnitTest lintDebug --no-daemon --console=plain` — BUILD SUCCESSFUL in 2m 15s, 486 actionable tasks (81 executed, 405 up-to-date). Lint reported 47 warnings covering build and dependency versions, target SDK, ExifInterface, monochrome icons, KTX and a redundant SDK check.
+- `.\gradlew.bat assembleRelease --no-daemon --console=plain` — BUILD SUCCESSFUL in 3m 33s, 418 actionable tasks (68 executed, 350 up-to-date). Unsigned APK 5,787,019 bytes. Debug APK 72,421,817 bytes.
+- Packaged platform permissions are CAMERA and RECORD_AUDIO only, plus a private app receiver permission. No INTERNET or storage permission. The startup provider is private, the AndroidX profile receiver requires DUMP and there is no FileProvider. No MediaProjection, FLAG_SECURE, engine Compose or Android imports in the model. Debug includes the tooling preview activity. No commit, push or publication.

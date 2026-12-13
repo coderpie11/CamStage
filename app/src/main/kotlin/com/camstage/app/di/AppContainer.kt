@@ -16,6 +16,7 @@ import com.camstage.core.storage.vault.VaultPaths
 /**
  * Manual constructor dependency injection container for CamStage.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     val gallery by lazy { com.camstage.core.storage.vault.GalleryRecordings(appContext.contentResolver) }

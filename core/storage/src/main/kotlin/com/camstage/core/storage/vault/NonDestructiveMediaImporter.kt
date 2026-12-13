@@ -78,7 +78,10 @@ class NonDestructiveMediaImporter(
         targetAspectRatio: AspectRatioPreset,
     ): SlideItem? {
         val contentResolver = appContext.contentResolver
-        val mimeType = contentResolver.getType(uri)?.lowercase(Locale.ROOT)
+        if (uri.scheme != "content") return null
+        val mimeType = try { contentResolver.getType(uri)?.lowercase(Locale.ROOT) }
+            catch (_: SecurityException) { return null }
+            catch (_: IllegalArgumentException) { return null }
         val originalName = queryDisplayName(uri)
         val extension = resolveExtension(originalName, mimeType)
 
@@ -102,12 +105,22 @@ class NonDestructiveMediaImporter(
             return null
         }
 
+        return try {
+            inspect(destFile, slideId, originalName ?: fileName, mimeType, extension, targetAspectRatio)
+                .also { if (it == null) destFile.delete() }
+        } catch (_: Exception) {
+            destFile.delete()
+            null
+        }
+    }
+
+    private fun inspect(destFile: File, slideId: String, originalName: String, mimeType: String?,
+                        extension: String, targetAspectRatio: AspectRatioPreset): SlideItem? {
+        val fileName = destFile.name
         val mediaType = if (destFile.hasGifHeader() || destFile.hasAnimatedWebP()) MediaType.GIF else
-            detectMediaType(mimeType, extension) ?: run {
-                destFile.delete()
-                return null
-            }
+            importMediaType(mimeType, extension) ?: return null
         val metadata = extractMetadata(destFile, mediaType)
+        if (metadata.widthPx <= 0 || metadata.heightPx <= 0) return null
         val edgeColors = edgeColorExtractor.extract(destFile, mediaType)
         val needsFill = AspectRatioMatcher.needsFillConfiguration(
             mediaWidthPx = metadata.widthPx,
@@ -126,7 +139,7 @@ class NonDestructiveMediaImporter(
             id = slideId,
             mediaType = mediaType,
             relativeMediaPath = "${VaultPaths.MEDIA_DIR_NAME}/$fileName",
-            originalFileName = originalName ?: fileName,
+            originalFileName = originalName,
             widthPx = metadata.widthPx,
             heightPx = metadata.heightPx,
             durationMs = metadata.durationMs,
@@ -170,19 +183,7 @@ class NonDestructiveMediaImporter(
         return when {
             mimeType == "image/gif" -> "gif"
             mimeType?.startsWith("video/") == true -> "mp4"
-            else -> "jpg"
-        }
-    }
-
-    private fun detectMediaType(mimeType: String?, extension: String): MediaType? {
-        if (mimeType == "image/gif" || extension == "gif") return MediaType.GIF
-        if (mimeType?.startsWith("video/") == true) return MediaType.VIDEO
-        if (mimeType?.startsWith("image/") == true) return MediaType.IMAGE
-
-        return when (extension) {
-            "mp4", "mov", "m4v", "mkv", "webm", "3gp", "avi" -> MediaType.VIDEO
-            "jpg", "jpeg", "png", "webp", "bmp", "heic", "heif" -> MediaType.IMAGE
-            else -> null
+            else -> "bin"
         }
     }
 

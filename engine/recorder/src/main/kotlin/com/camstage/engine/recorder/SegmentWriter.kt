@@ -7,6 +7,9 @@ import com.camstage.core.model.RecordingDraftSegment
 import java.io.File
 import java.nio.ByteBuffer
 
+internal fun videoDurationUs(first: Long, last: Long, delta: Long, fps: Int): Long =
+    last - first + (delta.takeIf { it > 0 } ?: (1_000_000L / fps))
+
 /** Rotate the container at sync frames without restarting either codec. Only a
  * closed, two-track MP4 can become reachable from the atomic draft manifest. */
 internal class SegmentWriter(
@@ -143,7 +146,7 @@ internal class SegmentWriter(
         flushPending()
         check(video.first >= 0 && audio.first >= 0) { "Recording too short" }
         // AAC-LC produces 1024-sample access units at 48 kHz.
-        seal(video.last - video.first + (video.delta.takeIf { it > 0 } ?: (1_000_000L / fps)),
+        seal(videoDurationUs(video.first, video.last, video.delta, fps),
             audio.last - audio.first + 1_024_000_000L / 48_000)
     }
 

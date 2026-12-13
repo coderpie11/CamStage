@@ -103,7 +103,7 @@ data class SlideItem(
     val widthPx: Int,
     val heightPx: Int,
     val durationMs: Long = 0L,
-    val fillConfig: SlideFillConfig,
+    val fillConfig: SlideFillConfig = SlideFillConfig(),
     val hasSavedOverlay: Boolean = false,
     val overlayRelativePath: String? = null,
 )

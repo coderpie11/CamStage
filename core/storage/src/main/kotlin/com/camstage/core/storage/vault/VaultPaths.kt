@@ -17,7 +17,8 @@ object VaultPaths {
 
     fun projectRoot(projectsRootDir: File, projectId: String): File {
         require(isSafeSegment(projectId)) { "Invalid projectId: $projectId" }
-        return File(projectsRootDir, projectId)
+        val root = projectsRootDir.canonicalFile
+        return File(root, projectId).also { require(it.canonicalFile == it) }
     }
 
     fun projectJson(projectDir: File): File = File(projectDir, PROJECT_JSON_NAME)
@@ -31,6 +32,7 @@ object VaultPaths {
     fun recordingsDir(projectDir: File): File = File(projectDir, RECORDINGS_DIR_NAME)
 
     fun resolveRelativeFile(projectDir: File, relativePath: String): File {
+        require(relativePath.split('/').all(::isSafeSegment)) { "Invalid relative path" }
         val canonicalRoot = projectDir.canonicalFile
         val resolved = File(canonicalRoot, relativePath).canonicalFile
         require(resolved.path.startsWith(canonicalRoot.path + File.separator)) {
@@ -40,7 +42,7 @@ object VaultPaths {
     }
 
     private fun isSafeSegment(value: String): Boolean =
-        value.isNotBlank() &&
+        value.isNotBlank() && ':' !in value && '\u0000' !in value &&
             !value.contains('/') &&
             !value.contains('\\') &&
             value != "." &&

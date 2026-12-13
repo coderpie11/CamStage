@@ -20,6 +20,7 @@ import androidx.media3.common.audio.AudioProcessor
 import com.camstage.core.model.*
 import java.io.File
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class SlideMedia(val item: SlideItem, file: File, context: Context, private val handler: Handler,
     processor: () -> AudioProcessor, muted: Boolean, voice: Boolean,
     private val flushClip: () -> Unit,
@@ -124,7 +125,8 @@ void main(){color=texture(src,(transform*vec4(uv.x,1.-uv.y,0,1)).xy);}
                             .build()
                 }
                 player = ExoPlayer.Builder(context, factory).setLooper(handler.looper)
-                    .setAudioAttributes(attributes(voice), false).build().apply {
+                    .setAudioAttributes(attributes(voice), false).build()
+                player!!.apply {
                     volume = if (muted) 0f else 1f
                     playWhenReady = false
                     repeatMode = Player.REPEAT_MODE_OFF
@@ -170,10 +172,15 @@ void main(){color=texture(src,(transform*vec4(uv.x,1.-uv.y,0,1)).xy);}
         }
     }
     fun release() {
+        if (closed) return
         closed=true
-        gif?.close()
-        webp?.close()
-        player?.release(); surface?.release(); stream?.release(); oes?.release(); video?.release()
+        runCatching { gif?.close() }
+        runCatching { webp?.close() }
+        runCatching { player?.release() }
+        runCatching { surface?.release() }
+        runCatching { stream?.release() }
+        oes?.release()
+        video?.release()
         glDeleteTextures(2,intArrayOf(tex,external),0)
     }
 }

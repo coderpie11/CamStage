@@ -139,9 +139,9 @@ internal fun AnnotationToolbar(ink: StageAnnotations, modifier: Modifier) {
                 }
                 colors.forEach { (name, argb) ->
                     val chosen = ink.color == argb
-                    Box(Modifier.size(36.dp).selectable(chosen) { ink.color = argb }
+                    Box(Modifier.size(48.dp).selectable(chosen) { ink.color = argb }
                         .semantics { contentDescription = name }
-                        .padding(2.dp).border(if (chosen) 3.dp else 1.dp,
+                        .padding(8.dp).border(if (chosen) 3.dp else 1.dp,
                             if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
                         .padding(5.dp).background(Color(argb), CircleShape))
                 }

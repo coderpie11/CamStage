@@ -18,6 +18,7 @@ fun interface StageLayer { fun render(width: Int, height: Int, timestampNs: Long
 
 internal class StageGlThread : HandlerThread("CamStage GL")
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class DualSurfaceStageRendererImpl(
     private val context: Context,
     private val processor: () -> androidx.media3.common.audio.AudioProcessor,

@@ -23,6 +23,8 @@ class StageVideoRecorder(
     private val drafts: RecordingDraftStore,
     private val worker: CoroutineDispatcher,
 ) {
+    private val notices = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val qualityNotices: kotlinx.coroutines.flow.SharedFlow<String> = notices
     private val session = RecordingSession()
     private val current = MutableStateFlow(RecordingStatus())
     val status: StateFlow<RecordingStatus> = current
@@ -104,16 +106,26 @@ class StageVideoRecorder(
             var draft = previous ?: RecordingDraft(projectId, aspect, config, emptyList(), 0,
                 slideIndex, System.currentTimeMillis())
             check(draft.aspectRatio == aspect) { "Draft aspect ratio differs from project" }
-            val writer = SegmentWriter(
-                nextFile = { drafts.nextSegmentFile(projectId) },
-                commit = { segment ->
-                    val updated = draft.append(segment, slideIndex, System.currentTimeMillis())
-                    drafts.saveDraft(updated)
-                    draft = updated
-                },
-                fps = draft.config.targetFps,
-            )
-            CodecPipeline(writer).use { pipeline -> capture(pipeline, draft.aspectRatio, draft.config, start) }
+            CodecPipeline().use { pipeline ->
+                val requested = draft.config
+                val choice = pipeline.start(requested, aspect, previous != null)
+                if (previous == null) draft = draft.copy(config = choice.config)
+                if (choice.config != requested || choice.bitrate != requested.videoBitrateMbps * 1_000_000) {
+                    if (synchronized(this) { session.countdown === start }) notices.tryEmit(
+                        "Encoder limit. Using ${choice.config.resolutionPreset.shortEdge}p at " +
+                            "${choice.config.targetFps} FPS, ${choice.bitrate / 1000} kbps")
+                }
+                pipeline.writer = SegmentWriter(
+                    nextFile = { drafts.nextSegmentFile(projectId) },
+                    commit = { segment ->
+                        val updated = draft.append(segment, slideIndex, System.currentTimeMillis())
+                        drafts.saveDraft(updated)
+                        draft = updated
+                    },
+                    fps = draft.config.targetFps,
+                )
+                capture(pipeline, aspect, draft.config, start)
+            }
             if (start.await() && exportRequested) {
                 saved = publish(draft)
                 drafts.deleteDraft(projectId)
@@ -137,7 +149,7 @@ class StageVideoRecorder(
     private suspend fun capture(pipeline: CodecPipeline, aspect: AspectRatioPreset, config: RecordingConfig,
                                 start: Deferred<Boolean>) {
         val (w, h) = config.dimensions(aspect)
-        val surface = pipeline.start(config, w, h)
+        val surface = pipeline.inputSurface
         val blocks = ArrayBlockingQueue<PcmBlock>(150)
         val lastFrame = AtomicLong(System.nanoTime())
         val failure = java.util.concurrent.atomic.AtomicReference<String?>()

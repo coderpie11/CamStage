@@ -2,8 +2,9 @@ package com.camstage.feature.projects
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -58,20 +59,28 @@ fun ProjectsScreen(
             }
         },
     ) { innerPadding ->
-        Column(Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp)) {
-            StudioTabs(selectedTab, projects.size, recordings?.getOrNull()?.size) { selectedTab = it }
-            when (selectedTab) {
-                StudioTab.RECORDINGS -> RecordingsTab(gallery, recordings) { retry++ }
-                StudioTab.PROJECTS -> if (projects.isEmpty()) {
-                    EmptyVaultCard(Icons.Outlined.AddPhotoAlternate, "Create your first project",
-                        "Choose a format, add photos or videos, then present your slides on Stage.",
-                        "9:16 Portrait   •   16:9 Landscape")
-                } else {
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 92.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(projects, key = { it.id }) { project ->
-                            ProjectCard(project, { onOpenProject(project.id) },
-                                { renameTarget = project }, { deleteTarget = project })
+        BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding)) {
+            val columns = when {
+                maxWidth >= 960.dp -> 3
+                maxWidth >= 600.dp -> 2
+                else -> 1
+            }
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                StudioTabs(selectedTab, projects.size, recordings?.getOrNull()?.size) { selectedTab = it }
+                when (selectedTab) {
+                    StudioTab.RECORDINGS -> RecordingsTab(gallery, recordings, columns) { retry++ }
+                    StudioTab.PROJECTS -> if (projects.isEmpty()) {
+                        EmptyVaultCard(Icons.Outlined.AddPhotoAlternate, "Create your first project",
+                            "Choose a format, add photos or videos, then present your slides on Stage.",
+                            "9:16 Portrait   •   16:9 Landscape")
+                    } else {
+                        LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(top = 4.dp, bottom = 92.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(projects, key = { it.id }) { project ->
+                                ProjectCard(project, { onOpenProject(project.id) },
+                                    { renameTarget = project }, { deleteTarget = project })
+                            }
                         }
                     }
                 }

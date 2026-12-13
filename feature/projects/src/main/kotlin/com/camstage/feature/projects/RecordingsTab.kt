@@ -10,8 +10,9 @@ import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,7 +32,7 @@ import com.camstage.core.model.GalleryRecording
 import com.camstage.core.storage.vault.GalleryRecordings
 
 @Composable
-internal fun RecordingsTab(gallery: GalleryRecordings, result: Result<List<GalleryRecording>>?, retry: () -> Unit) {
+internal fun RecordingsTab(gallery: GalleryRecordings, result: Result<List<GalleryRecording>>?, columns: Int, retry: () -> Unit) {
     val clips = result?.getOrNull()
     when {
         result == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
@@ -42,7 +43,8 @@ internal fun RecordingsTab(gallery: GalleryRecordings, result: Result<List<Galle
         }
         clips.isEmpty() -> EmptyVaultCard(Icons.Outlined.Movie, "No recordings yet",
             "Stop a recording on Stage to save it here and in your phone’s Gallery.", "Movies/CamStage")
-        else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+        else -> LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(clips, key = { it.contentUri }) { RecordingCard(it, gallery) }
         }
