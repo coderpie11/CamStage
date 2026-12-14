@@ -8,12 +8,27 @@
 </p>
 
 <p align="center">
-<a href="#why-camstage">Why CamStage</a> · <a href="#features">Features</a> · <a href="#architecture">Architecture</a> · <a href="#privacy">Privacy</a> · <a href="#screenshots">Screenshots</a> · <a href="#build-from-source">Build From Source</a> · <a href="#contributing">Contributing</a>
+<a href="#why-i-built-camstage">Why I Built CamStage</a> · <a href="#features">Features</a> · <a href="#architecture">Architecture</a> · <a href="#privacy">Privacy</a> · <a href="#screenshots">Screenshots</a> · <a href="#build-from-source">Build From Source</a> · <a href="#contributing">Contributing</a>
 </p>
 
-## Why CamStage?
+## Why I Built CamStage
 
-Pause a video on the exact frame you need. Circle a detail, move your camera out of the way and finish explaining. The saved lesson includes the video, your marks and your voice. Your audience never sees the seek bar, tool palette or resize handles.
+**I wanted to see the recording timer. I didn’t want my audience to see it.**
+
+The idea was simple. Draw on a slide, talk through a clip and keep my face in one corner. That’s how I wanted to make explainers for YouTube and social media.
+
+With OBS, I could put the lesson on one monitor and the controls on another. On a phone, I could spend hours cropping out toolbars, syncing separate recordings and cutting pauses.
+
+So I built CamStage to do both jobs on **one Android screen**.
+
+- **On my screen**, I can check the timer, switch slides and pause to think.
+- **In the MP4**, viewers see the lesson, my drawings and me. The controls and breaks stay out. I can often upload it as is.
+
+I work in AI/ML. I’m more comfortable with system design than Kotlin, so I started by mapping out which layers belonged in the MP4. I kept recording offline for speed and privacy. This problem didn’t need AI.
+
+I built CamStage for myself and shared it on GitHub so others could use it for free.
+
+## How CamStage compares
 
 | What matters during a take | CamStage | Typical Android screen recorder | Desktop [OBS](https://obsproject.com/) / [Loom](https://www.loom.com/screen-recorder) |
 | --- | --- | --- | --- |
