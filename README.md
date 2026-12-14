@@ -45,13 +45,19 @@ I built CamStage for myself and shared it on GitHub so others could use it for f
 <table>
 <tr>
 <td width="33%"><img src="docs/assets/01_home_projects.png" width="100%" alt="Projects"><br>Project vault</td>
+<td width="33%"><img src="docs/assets/07_slide_editor.png" width="100%" alt="Four solar power slides with drag handles, reorder arrows and fill badges"><br>Slide Sequence Editor</td>
 <td width="33%"><img src="docs/assets/02_stage_live_drawing.png" width="100%" alt="Solar power slide with ink, a hexagonal camera and the active timer"><br>Live annotations</td>
-<td width="33%"><img src="docs/assets/03_camera_polygons.png" width="100%" alt="Camera"><br>Camera framing</td>
 </tr>
+</table>
+
+In the **Slide Sequence Editor**, tap **+ Add Media** to import slides. Drag a handle or use the up and down arrows to reorder them. **Edge Extend** fills extra space with edge colors, while **Full Match** means the slide already fits. Tap **▷ Stage** to present.
+
+<table>
 <tr>
-<td><img src="docs/assets/04_transition_preview.png" width="100%" alt="Transition preview"><br>Transition lab</td>
-<td><img src="docs/assets/05_studio_drawer.png" width="100%" alt="Studio menu"><br>Studio menu</td>
-<td><img src="docs/assets/06_recordings_tab.png" width="100%" alt="Recordings"><br>Finished takes</td>
+<td width="25%"><img src="docs/assets/03_camera_polygons.png" width="100%" alt="Camera"><br>Camera framing</td>
+<td width="25%"><img src="docs/assets/04_transition_preview.png" width="100%" alt="Transition preview"><br>Transition lab</td>
+<td width="25%"><img src="docs/assets/05_studio_drawer.png" width="100%" alt="Studio menu"><br>Studio menu</td>
+<td width="25%"><img src="docs/assets/06_recordings_tab.png" width="100%" alt="Recordings"><br>Finished takes</td>
 </tr>
 </table>
 
