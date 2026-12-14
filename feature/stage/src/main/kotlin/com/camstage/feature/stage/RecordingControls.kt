@@ -1,7 +1,11 @@
 package com.camstage.feature.stage
 
 import android.content.pm.ActivityInfo
+import android.os.SystemClock
 import android.widget.Toast
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -191,9 +195,36 @@ internal fun RecordingButtons(controls: RecordingControls) {
 }
 
 @Composable
-internal fun BoxScope.RecordingOverlay(controls: RecordingControls, drawing: Boolean) {
-    val status by controls.recorder.status.collectAsState()
-    val state = status.state
+internal fun RecordingTimer(controls: RecordingControls) {
+    val state = controls.state()
+    if (controls.running || (state != RECORDING && state != PAUSED)) return
+    val recorder = controls.recorder
+    val paused = state == PAUSED
+    val elapsed by produceState(recorder.elapsedRecordingMs(), recorder, state) {
+        do {
+            val next = SystemClock.elapsedRealtime() + 40L
+            value = recorder.elapsedRecordingMs()
+            if (paused) break
+            delay((next - SystemClock.elapsedRealtime()).coerceAtLeast(1L))
+        } while (true)
+    }
+    val size = with(LocalDensity.current) { minOf(14.sp.toDp(), 16.dp).toSp() }
+    Surface(Modifier.padding(horizontal = 4.dp), shape = CircleShape, color = Color(0xFF17181D)) {
+        Row(Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (paused) Icon(Icons.Outlined.Pause, "Paused", Modifier.size(12.dp), tint = Color(0xFFFFCD77))
+            else Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(8.dp).background(RecordingActiveRed, CircleShape))
+            }
+            Text(formatRecordingTime(elapsed), color = Color.White, fontFamily = FontFamily.Monospace,
+                fontSize = size, lineHeight = size * 1.25f, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+@Composable
+internal fun BoxScope.RecordingOverlay(controls: RecordingControls) {
+    val state = controls.state()
     if (controls.resolving) {
         CircularProgressIndicator(Modifier.align(Alignment.Center))
     }
@@ -204,21 +235,11 @@ internal fun BoxScope.RecordingOverlay(controls: RecordingControls, drawing: Boo
             Text(controls.countdown.toString(), color = Color.White, style = MaterialTheme.typography.displayLarge)
         }
     }
-    if (state != IDLE || (drawing && controls.running)) {
+    if (state == FINALIZING) {
         Surface(Modifier.align(Alignment.TopCenter).padding(top = 58.dp),
             shape = MaterialTheme.shapes.extraLarge, color = Color(0xEB15171E), contentColor = Color.White) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val text = when (state) {
-                    RECORDING -> "REC " + formatDurationMs(status.elapsedMs)
-                    PAUSED -> "PAUSED " + formatDurationMs(status.elapsedMs)
-                    FINALIZING -> "Saving…"
-                    IDLE -> "Starting…"
-                }
-                Text(text, Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                    color = if (state == RECORDING) com.camstage.core.theme.DarkCoral else Color.White,
-                    style = MaterialTheme.typography.labelLarge)
-                if (drawing) RecordingButtons(controls)
-            }
+            Text("Saving…", Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelLarge)
         }
     }
 }

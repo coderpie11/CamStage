@@ -27,6 +27,21 @@ data class RecordingStatus(
     val errorMessage: String? = null,
 )
 
+/** Fixed-width ASCII digits independent of locale. Hours never wrap at midnight. */
+fun formatRecordingTime(elapsedMs: Long): String = buildString(12) {
+    val ms = elapsedMs.coerceAtLeast(0)
+    fun digits(value: Long, width: Int = 2) {
+        append(value.toString().padStart(width, '0'))
+    }
+    digits(ms / 3_600_000)
+    append(':')
+    digits(ms / 60_000 % 60)
+    append(':')
+    digits(ms / 1000 % 60)
+    append('.')
+    digits(ms % 1000, 3)
+}
+
 enum class RecordingTrack { VIDEO, AUDIO }
 
 /** Both producers use System.nanoTime. Ignore late callbacks from an earlier active interval. */

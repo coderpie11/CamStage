@@ -203,7 +203,10 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
         // Use only the space outside the aspect-locked canvas. Never resize the
         // project, or change touch coordinates, to make room for controls.
         val gutter = (maxWidth - maxHeight * ratio) / 2
-        val sideControls = maxWidth >= 600.dp && gutter >= 80.dp
+        val recordingState = recording.state()
+        val showTimer = !recording.running &&
+            (recordingState == RecordingState.RECORDING || recordingState == RecordingState.PAUSED)
+        val sideControls = !showTimer && maxWidth >= 600.dp && gutter >= 80.dp
         // Give transport its own strip outside the touch canvas, even with the camera at bottom center.
         Box(Modifier.padding(bottom = if (showDeck) 148.dp else 0.dp).aspectRatio(ratio)
             .onSizeChanged { viewport = it }) {
@@ -295,9 +298,20 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
             }
         }
         if (ink.drawing) {
-            AnnotationToolbar(ink, Modifier.align(Alignment.BottomCenter).padding(6.dp))
+            Column(Modifier.align(Alignment.BottomCenter).padding(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                if (showTimer || recording.running) {
+                    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RecordingTimer(recording)
+                            RecordingButtons(recording)
+                        }
+                    }
+                }
+                AnnotationToolbar(ink, Modifier)
+            }
         }
-        if (!ink.drawing) StageControlBar(sideControls, gutter) {
+        if (!ink.drawing) StageControlBar(sideControls, gutter, recording) {
             RecordingButtons(recording)
             StageIconButton("Draw behind camera", ink::toggle, enabled = slide != null) {
                 Icon(Icons.Outlined.Edit, "Draw mode")
@@ -344,7 +358,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
             }
             StageIconButton("Change camera style", { sheet = true }, enabled = targetSnap == null) { Icon(Icons.Outlined.Tune, "Camera style") }
         }
-        RecordingOverlay(recording, ink.drawing)
+        RecordingOverlay(recording)
         error?.let { Text(it, color = Color.White) }
         if (video) VideoError(renderer, slide.id)
         if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false },
@@ -366,6 +380,7 @@ fun StageScreen(project: ProjectDocument, prefs: StagePreferences,
 
 @Composable
 private fun BoxScope.StageControlBar(side: Boolean, gutter: androidx.compose.ui.unit.Dp,
+                                     recording: RecordingControls,
                                      content: @Composable () -> Unit) {
     val shape = MaterialTheme.shapes.extraLarge
     val bar = Modifier.align(if (side) Alignment.CenterEnd else Alignment.BottomCenter)
@@ -377,7 +392,11 @@ private fun BoxScope.StageControlBar(side: Boolean, gutter: androidx.compose.ui.
             Column(bar.widthIn(max = gutter - 16.dp).verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally) { content() }
         } else {
-            Row(bar.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) { content() }
+            Row(bar, verticalAlignment = Alignment.CenterVertically) {
+                RecordingTimer(recording)
+                Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically) { content() }
+            }
         }
     }
 }

@@ -28,11 +28,14 @@ class StageVideoRecorder(
     private val session = RecordingSession()
     private val current = MutableStateFlow(RecordingStatus())
     val status: StateFlow<RecordingStatus> = current
-    private var clock: RecordingTimelineClock? = null
+    @Volatile private var clock: RecordingTimelineClock? = null
 
     @Volatile var slideIndex = 0
     @Volatile private var exportRequested = false
-    private var previousMs = 0L
+    @Volatile private var previousMs = 0L
+
+    /** Read the existing timeline without increasing status emissions or taking the recorder lock. */
+    fun elapsedRecordingMs(): Long = previousMs + (clock?.elapsedRecordingMs() ?: 0L)
 
     // AppContainer serializes these operations with capture, including across Stage
     // recreation. Re-entry cannot see a half-finished segment or race an export.
@@ -93,7 +96,7 @@ class StageVideoRecorder(
     }
 
     @Synchronized private fun update() {
-        current.value = RecordingStatus(session.state, previousMs + (clock?.elapsedRecordingMs() ?: 0))
+        current.value = RecordingStatus(session.state, elapsedRecordingMs())
     }
 
     private suspend fun record(aspect: AspectRatioPreset, config: RecordingConfig, previous: RecordingDraft?,

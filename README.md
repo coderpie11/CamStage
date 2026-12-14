@@ -3,16 +3,8 @@
 <p align="center"><strong>Present, draw and record on Android phones, tablets and foldables.</strong><br>100% offline · Zero AI · Dual-surface OpenGL ES 3.0 recording</p>
 
 <p align="center">
-  <img alt="Android 10–15" src="https://img.shields.io/badge/Android_10–15-API_29–35-34775B">
-  <img alt="Phones and tablets" src="https://img.shields.io/badge/Phones_%26_Tablets-Adaptive-343943">
-  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.2.21-764ABC">
-  <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack-Compose-315B97">
-  <img alt="OpenGL ES 3.0" src="https://img.shields.io/badge/OpenGL_ES-3.0-B71837">
-  <img alt="INTERNET permission absent" src="https://img.shields.io/badge/INTERNET-None-34775B">
-  <img alt="Zero MediaProjection" src="https://img.shields.io/badge/Zero-MediaProjection-34775B">
-  <img alt="JUnit tests" src="https://img.shields.io/badge/JUnit-144_passed-34775B">
-  <a href="https://github.com/coderpie11/CamStage/releases/latest"><img alt="Latest release APK" src="https://img.shields.io/badge/Latest_release-APK-B71837"></a>
-  <a href="LICENSE"><img alt="Apache 2.0 license" src="https://img.shields.io/badge/License-Apache_2.0-343943"></a>
+  Android 10–15 · Phones and tablets · Kotlin 2.2.21 · Jetpack Compose · 148 passing tests<br>
+  <a href="https://github.com/coderpie11/CamStage/releases/latest">Latest release APK</a> · <a href="LICENSE">Apache 2.0 license</a>
 </p>
 
 <p align="center">
@@ -35,11 +27,10 @@ Pause a video on the exact frame you need. Circle a detail, move your camera out
 
 ## Screenshots
 
-<p align="center"><img src="docs/assets/demo.gif" width="70%" alt="Demo pending · switch slides, annotate and reposition the camera"></p>
 <table>
 <tr>
 <td width="33%"><img src="docs/assets/01_home_projects.png" width="100%" alt="Projects"><br>Project vault</td>
-<td width="33%"><img src="docs/assets/02_stage_live_drawing.png" width="100%" alt="Stage"><br>Live drawing</td>
+<td width="33%"><img src="docs/assets/02_stage_live_drawing.png" width="100%" alt="Solar power slide with ink, a hexagonal camera and the active timer"><br>Live annotations</td>
 <td width="33%"><img src="docs/assets/03_camera_polygons.png" width="100%" alt="Camera"><br>Camera framing</td>
 </tr>
 <tr>
@@ -49,7 +40,7 @@ Pause a video on the exact frame you need. Circle a detail, move your camera out
 </tr>
 </table>
 
-Gallery slots are ready for [real device captures](docs/assets/README_SCREENSHOTS.md).
+Captured on an Android 15 emulator with sample projects and a seeded recording session. [Gallery notes](docs/assets/README_SCREENSHOTS.md)
 
 ## Features
 
@@ -77,7 +68,7 @@ Clips arrive paused on frame one and stop on the final frame. Scrub or jump ±5 
 
 Choose 720p or 1080p at 30 or 60 FPS. CamStage checks hardware H.264 support, adjusts bitrate and can step down to 30 FPS or 720p with a notice. A compatible hardware encoder is necessary to record. Presentation works independently.
 
-A three-second countdown precedes capture. Pause and resume without recording the break. After a lock or exit, choose **Continue**, **Save Old** or **Delete Old**. Compatible segments join without re-encoding. Stop to publish to `Movies/CamStage/`, then play or share from Recordings. Abrupt process loss can discard an open segment since the last checkpoint.
+A three-second countdown precedes capture. The bottom bar shows `HH:MM:SS.mmm` while recording. Pause to freeze the timer. Resume to continue from the accumulated time, excluding breaks and countdowns. The timer stays out of the MP4. After a lock or exit, choose **Continue**, **Save Old** or **Delete Old**. Compatible segments join without re-encoding. Stop to publish to `Movies/CamStage/`, then play or share from Recordings. Abrupt process loss can discard an open segment since the last checkpoint.
 
 ## Architecture
 
@@ -131,7 +122,7 @@ The project aspect determines the composite. The window determines the preview s
 | `READ_MEDIA_*`, legacy storage permissions | Absent. Picker grants, private copies and app-owned MediaStore exports |
 | MediaProjection | Unused. No screen recording prompt |
 
-The APK also declares an app-private receiver permission. There are no analytics, AI services, cloud accounts or in-app network clients. Sharing opens another app of your choice. GitHub badges are web documentation only.
+The APK also declares an app-private receiver permission. There are no analytics, AI services, cloud accounts or in-app network clients. Sharing opens another app of your choice.
 
 ```powershell
 & "$env:ANDROID_HOME\build-tools\35.0.0\aapt2.exe" dump permissions app\build\outputs\apk\debug\app-debug.apk
@@ -152,13 +143,13 @@ cd CamStage
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-The Phase 11 verification suite contains **144 JUnit 4 tests** across model, storage, audio and recorder modules. See [PROGRESS.md](PROGRESS.md) for device coverage and outstanding checks.
+The verification suite contains **148 JUnit 4 tests** across model, storage, audio and recorder modules. See [PROGRESS.md](PROGRESS.md) for device coverage and outstanding checks.
 
 ## Roadmap
 
 - Verify camera orientation, live resizing and recorded output on physical tablets and foldables.
 - Exercise hardware fallback, sustained capture, thermals and A/V sync across chipset families.
-- Add real showcase captures and publish a signed universal release.
+- Publish the signed universal update.
 
 ## Contributing
 

@@ -222,7 +222,16 @@
 - Enabled release shrinking with serializer, enum and reflection rules. Kept the release artifact unsigned.
 - Fixed oversized Home branding and tabs, narrow editor controls and labels, Stage title and playback time overflow, low-contrast icons, control descriptions and small touch targets. Exercised rapid GIF/MP4 switches with a synthetic GIF and local video. Optimized Media3 playback advanced to 00:03 of 00:10.
 
-## Cumulative Progress & Gap Audit (Phases 1–11)
+## v1.0.0 update (2026-12-14) — Timer and gallery
+
+- Set versionCode to 2 and versionName to 1.0.0. This checkout previously reported 0.1.0 (1). An in-place release update requires the original signing identity and a lower installed version code.
+- Added a single-line, monospace Layer 4 timer on the bottom bar and beside drawing controls. The pill samples the existing pause-adjusted timeline plus prior draft duration every 40 ms while active. No GL, encoder input, countdown or muxer changes.
+- On the API 35 emulator, verified the paused readout stayed at 00:04:31.876 through multiple drawing actions. The timer advanced after resume. Checked 320 dp width at 200% text, landscape and tablet layouts.
+- Both emulator AVC encoders reported software-only. For the Stage screenshot the debug session was seeded with an active clock and prior duration, without writing recording frames. The MP4 card came from exporting an emulator sample through CamStage’s draft flow. No fixture code was added to the app.
+- Captured and inspected six 1080 × 2160 PNGs. Verified all seven README images resolve locally, including the unchanged logo. Removed the pending GIF reference. Exited Demo Mode and shut down the disposable emulator.
+- Debug verification passed in 2m 48s with 350 tasks. The new tests cover zero, fractions, minute and hour boundaries, paused time and draft offsets.
+
+## Cumulative Progress & Gap Audit (Phases 1–11 and v1.0.0 update)
 
 ### 1. Completed Deliverables per Phase
 - **Phase 1 — Foundation, Docs, Multi-Module Scaffold & Theme System:**
@@ -306,6 +315,9 @@
 - **Phase 11 — QA and hardening**
   - [x] Lint, release minification, defensive storage, cleanup, window and font fixes, emulator lifecycle tests and Monkey.
 
+- **v1.0.0 update**
+  - [x] Bottom timer, four timing tests, six Android 15 screenshots and local README image checks.
+
 ### 2. Skipped, Partial, Deferred, or Stubbed Items (Phases 1–11)
 - Phases 1–3 have no recorded gaps. The user confirmed physical verification of Phases 4–8, including Phase 7.5 drawing and the Phase 8 follow-up.
 - Phase 8 retains the documented interruption limit. Abrupt process death can lose the open segment since the last checkpoint.
@@ -314,10 +326,18 @@
 
 - Phase 9C physical verification is pending. Compare Settings, Stage and recorded MP4 framing on Moto G57 Power in both orientations, including repeated snaps and returning from full screen.
 
-- Phase 10 is code complete. Real landscape-natural tablets, fold/unfold transitions, split-screen behavior, external accessories, vendor encoder fallback and long-run thermals and sync remain unverified on physical devices. Six gallery images and demo.gif await real captures. No signed release was published.
+- Phase 10 is code complete. Real landscape-natural tablets, fold/unfold transitions, split-screen behavior, external accessories, vendor encoder fallback and long-run thermals and sync remain unverified on physical devices. The v1.0.0 gallery now includes six emulator captures. The optional GIF was removed from the README. No signed release was published.
 - Phase 11 used one API 35 emulator. Android 10–14 runtime coverage, a TalkBack walkthrough, sustained heap/native leak profiling and the physical matrix are pending. Draft detection used a synthetic checkpoint. A fresh hardware recording and stitched export still need physical confirmation. The single-frame GIF fixture tests switches, not animation timing.
 
+- The v1.0.0 update still needs a same-key physical upgrade and hardware checks for 60 FPS, real draft continuation and timer exclusion from the exported MP4.
+
 ### 3. Exact Total JUnit Test Count & Build Status
+
+- **148/148 JUnit tests passed, 0 failures, 0 errors, 0 skipped.** Model 98, storage 15, audio 16, recorder 19.
+- `.\gradlew.bat testDebugUnitTest lintDebug assembleRelease --no-daemon --console=plain` — BUILD SUCCESSFUL in 7m 17s, 837 actionable tasks (164 executed, 673 up-to-date). Ten Android lint reports, zero errors and 47 warnings. R8 ran successfully.
+- Both APKs report com.camstage.app, version 1.0.0 (2), CAMERA and RECORD_AUDIO plus the app-private receiver permission. No INTERNET or storage permissions. Release APK is unsigned.
+
+#### Previous Phase 11 verification
 - **144/144 JUnit tests passed, 0 failures, 0 errors, 0 skipped.** Model 94, storage 15, audio 16, recorder 19.
 - `.\gradlew.bat assembleDebug testDebugUnitTest lintDebug --no-daemon --console=plain` — BUILD SUCCESSFUL in 2m 15s, 486 actionable tasks (81 executed, 405 up-to-date). Lint reported 47 warnings covering build and dependency versions, target SDK, ExifInterface, monochrome icons, KTX and a redundant SDK check.
 - `.\gradlew.bat assembleRelease --no-daemon --console=plain` — BUILD SUCCESSFUL in 3m 33s, 418 actionable tasks (68 executed, 350 up-to-date). Unsigned APK 5,787,019 bytes. Debug APK 72,421,817 bytes.
